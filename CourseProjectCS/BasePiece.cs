@@ -2,64 +2,48 @@ using System;
 
 namespace Chess
 {
-    public class PieceMetadata
-    {
-        public string FlavorText { get; set; } = "Базовое описание фигуры";
-    }
-
-    public abstract class BasePiece
+    public abstract class BasePiece : IComparable<BasePiece>
     {
         private static int _createdCount = 0;
         public static int CreatedCount => _createdCount;
 
-        protected string Name { get; private set; }
-        protected string Color { get; private set; }
-        protected int Cost { get; private set; }
+        public string Name { get; private set; }
+        public string Color { get; private set; }
+        protected bool HasShield { get; set; }
 
         public Position Position { get; private set; }
-        public PieceMetadata Metadata { get; private set; }
 
-        protected BasePiece(string name, string color, int row, int col, int cost)
+        protected BasePiece(string name, string color, int row, int col)
         {
             Name = name;
             Color = color;
-            Cost = cost;
             Position = new Position { Row = row, Col = col };
-            Metadata = new PieceMetadata();
             _createdCount++;
             Console.WriteLine($"[BasePiece] Constructed: {Name}");
         }
 
-        protected BasePiece(BasePiece other)
-        {
-            Name = other.Name;
-            Color = other.Color;
-            Cost = other.Cost;
-            Position = new Position { Row = other.Position.Row, Col = other.Position.Col };
-            Metadata = new PieceMetadata { FlavorText = other.Metadata.FlavorText };
+        // Раннее связывание
+        public string GetKind() => "Базовая фигура";
 
-            _createdCount++;
-            Console.WriteLine($"[BasePiece] Copy-constructed: {Name}");
-        }
-
-        protected string Header() => $"{Name} ({Color}) на [{Position.Row}, {Position.Col}]";
-
+        // Позднее связывание
         public abstract string GetMovePattern();
-
-        public virtual string Describe() => $"{Header()} | Ходит: {GetMovePattern()}";
+        public virtual string Describe() => $"{Name} ({Color}) на [{Position.Row}, {Position.Col}] | Ходит: {GetMovePattern()}";
 
         public abstract BasePiece Clone();
 
         public void MoveTo(int row, int col)
         {
+            if (row < 0 || row > 7 || col < 0 || col > 7)
+            {
+                throw new InvalidMoveException("Ошибка: Выход за пределы доски!");
+            }
             Position = new Position { Row = row, Col = col };
         }
 
-        public BasePiece ShallowCopy() => (BasePiece)MemberwiseClone();
-
-        public override bool Equals(object? obj) =>
-            obj is BasePiece other && GetType() == other.GetType() && Name == other.Name;
-
-        public override int GetHashCode() => HashCode.Combine(GetType(), Name);
+        public int CompareTo(BasePiece? other)
+        {
+            if (other == null) return 1;
+            return string.Compare(Name, other?.Name, StringComparison.CurrentCulture);
+        }
     }
 }

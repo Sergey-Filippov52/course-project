@@ -4,29 +4,17 @@ namespace Chess
 {
     public class Knight : BasePiece
     {
-        public Knight(string color, int row, int col) : base("Конь", color, row, col, 3)
+        public Knight(string color, int row, int col) : base("Конь", color, row, col)
         {
             Console.WriteLine("[Knight] Constructed");
         }
 
-        public Knight(Knight other) : base(other)
-        {
-            Console.WriteLine("[Knight] Copy-constructed");
-        }
+        public new string GetKind() => "Конь";
 
-        public override string GetMovePattern()
-        {
-            return "буквой Г (2 + 1)";
-        }
+        public override string GetMovePattern() => "буквой Г";
 
-        public override string Describe()
-        {
-            return $"Могучий {this.Name} цвета {this.Color}";
-        }
+        public override string Describe() => $"Могучий {Name} цвета {Color}";
 
-        public override BasePiece Clone()
-        {
-            return new Knight(this);
-        }
+        public override BasePiece Clone() => new Knight(Color, Position.Row, Position.Col);
     }
 }
