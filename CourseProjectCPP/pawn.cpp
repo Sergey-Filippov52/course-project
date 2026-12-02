@@ -1,26 +1,27 @@
-п»ї#include "pawn.hpp"
+#include "Pawn.hpp"
 
 namespace chess {
 
     Pawn::Pawn(std::string_view color, int row, int col)
-        : BasePiece("РџРµС€РєР°", color, row, col, 1) {
+        : BasePiece("Пешка", color, row, col) {
         std::cout << "[Pawn] Constructed\n";
     }
 
-    Pawn::~Pawn() {
-        std::cout << "[Pawn] Destroyed\n";
-    }
+    Pawn::~Pawn() { std::cout << "[Pawn] Destroyed\n"; }
 
-    std::string Pawn::GetMovePattern() const {
-        return "РЅР° 1 РєР»РµС‚РєСѓ РІРїРµСЂРµРґ (РёР»Рё РЅР° 2 СЃ РЅР°С‡Р°Р»СЊРЅРѕР№ РїРѕР·РёС†РёРё)";
-    }
+    std::string Pawn::GetMovePattern() const { return "на 1 клетку вперед"; }
 
     std::string Pawn::Describe() const {
-        return BasePiece::Describe() + " | РћСЃРѕР±РµРЅРЅРѕСЃС‚СЊ: РїСЂРµРІСЂР°С‰Р°РµС‚СЃСЏ РЅР° РїРѕСЃР»РµРґРЅРµР№ Р»РёРЅРёРё";
+        return BasePiece::Describe() + " | Особенность: превращается на последней линии";
     }
 
-    std::unique_ptr<BasePiece> Pawn::Clone() const {
-        return std::make_unique<Pawn>(*this);
+    std::unique_ptr<BasePiece> Pawn::Clone() const { return std::make_unique<Pawn>(*this); }
+
+    void Pawn::ActivateShield() {
+        m_hasShield = true;
+        std::cout << "[Пешка] Активирован щит!\n";
     }
+
+    bool Pawn::IsShieldActive() const { return m_hasShield; }
 
 }
