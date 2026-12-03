@@ -1,26 +1,10 @@
-п»ї#include "Knight.hpp"
-
+#include "Knight.hpp"
 namespace chess {
-
-    Knight::Knight(std::string_view color, int row, int col)
-        : BasePiece("РљРѕРЅСЊ", color, row, col, 3) {
+    Knight::Knight(std::string_view color, int row, int col) : BasePiece("Конь", color, row, col) {
         std::cout << "[Knight] Constructed\n";
     }
-
-    Knight::~Knight() {
-        std::cout << "[Knight] Destroyed\n";
-    }
-
-    std::string Knight::GetMovePattern() const {
-        return "Р±СѓРєРІРѕР№ Р“ (2 + 1)";
-    }
-
-    std::string Knight::Describe() const {
-        return "РњРѕРіСѓС‡РёР№ " + m_name + " С†РІРµС‚Р° " + m_color;
-    }
-
-    std::unique_ptr<BasePiece> Knight::Clone() const {
-        return std::make_unique<Knight>(*this);
-    }
-
+    Knight::~Knight() { std::cout << "[Knight] Destroyed\n"; }
+    std::string Knight::GetMovePattern() const { return "буквой Г"; }
+    std::string Knight::Describe() const { return "Могучий " + m_name; }
+    std::unique_ptr<BasePiece> Knight::Clone() const { return std::make_unique<Knight>(*this); }
 }
