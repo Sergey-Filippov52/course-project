@@ -2,31 +2,26 @@ using System;
 
 namespace Chess
 {
-    public sealed class Pawn : BasePiece
+    public class Pawn : BasePiece, IShieldable
     {
-        public Pawn(string color, int row, int col) : base("Пешка", color, row, col, 1)
+        public Pawn(string color, int row, int col) : base("Пешка", color, row, col)
         {
             Console.WriteLine("[Pawn] Constructed");
         }
 
-        public Pawn(Pawn other) : base(other)
+        // Раннее связывание: скрываем метод базового класса
+        public new string GetKind() => "Пешка";
+
+        public override string GetMovePattern() => "на 1 клетку вперед";
+        public override string Describe() => base.Describe() + " | Особенность: превращается на последней линии";
+        public override BasePiece Clone() => new Pawn(Color, Position.Row, Position.Col);
+
+        public void ActivateShield()
         {
-            Console.WriteLine("[Pawn] Copy-constructed");
+            HasShield = true;
+            Console.WriteLine("[Пешка] Активирован щит!");
         }
 
-        public override string GetMovePattern()
-        {
-            return "на 1 клетку вперед (или на 2 с начальной позиции)";
-        }
-
-        public override string Describe()
-        {
-            return base.Describe() + " | Особенность: превращается на последней линии";
-        }
-
-        public override BasePiece Clone()
-        {
-            return new Pawn(this);
-        }
+        public bool IsShieldActive() => HasShield;
     }
 }
