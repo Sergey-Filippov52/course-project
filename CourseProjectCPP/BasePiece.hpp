@@ -34,10 +34,7 @@ namespace chess {
         BasePiece();
         virtual ~BasePiece();
 
-        // Раннее связывание (невиртуальный метод)
         std::string GetKind() const { return "Базовая фигура"; }
-
-        // Позднее связывание (виртуальный метод)
         virtual std::string GetMovePattern() const = 0;
         virtual std::string Describe() const;
         virtual std::unique_ptr<BasePiece> Clone() const = 0;
@@ -45,6 +42,9 @@ namespace chess {
         void MoveTo(int row, int col);
         static int GetCreatedCount() { return s_createdCount; }
         std::string GetName() const { return m_name; }
+
+        int GetRow() const { return m_position->row; }
+        int GetCol() const { return m_position->col; }
     };
 
 }
