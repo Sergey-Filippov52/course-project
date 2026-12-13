@@ -1,65 +1,117 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
+using System.Linq;
 
 namespace Chess
 {
+    // Аналог std::variant
+    public abstract record ActionData;
+    public record NormalMove(string PieceName, int ToRow, int ToCol) : ActionData;
+    public record CaptureMove(string PieceName, string CapturedName) : ActionData;
+    public record Castling(string Color) : ActionData;
+
     internal class Program
     {
-        // Перегрузка методов: поиск по имени
-        static BasePiece? FindPiece(List<BasePiece> pieces, string name)
-        {
-            return pieces.Find(p => p.Name == name);
-        }
-
-        // Перегрузка методов: поиск по координатам
-        static BasePiece? FindPiece(List<BasePiece> pieces, int row, int col)
-        {
-            return pieces.Find(p => p.Position.Row == row && p.Position.Col == col);
-        }
-
-        // Обобщенный метод с ограничением INumber (доступно в .NET 7+)
-        static double CalculatePercentage<T>(T part, T total) where T : INumber<T>
-        {
-            if (total == T.Zero) throw new DivideByZeroException("Деление на ноль!");
-            return 100.0 * double.CreateChecked(part) / double.CreateChecked(total);
-        }
-
         static void Main()
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-            Console.WriteLine("========== 1. Перегрузка операторов (Класс Mana) ==========");
-            Mana cost = new Mana(10);
-            Mana totalCost = cost * 3 + new Mana(5);
-            Console.WriteLine($"Общая стоимость: {totalCost}");
-            Console.WriteLine($"cost < totalCost? {cost < totalCost}");
+            // --- 1. Массив (array) ---
+            Console.WriteLine("========== 1. Статический массив ==========");
+            int[] pieceValues = { 1, 3, 3, 5, 9, 100 };
+            Console.WriteLine($"Стоимость Коня: {pieceValues[1]}");
 
-            Console.WriteLine("\n========== 2. Переопределение ToString() ==========");
-            Pawn pawn = new Pawn("White", 1, 0);
-            Knight knight = new Knight("Black", 7, 1);
-            Console.WriteLine(pawn.ToString());
-            Console.WriteLine(knight.ToString());
+            Console.WriteLine("\n========== 2. Коллекции и LINQ ==========");
+            var board = new List<BasePiece>
+            {
+                new Pawn("White", 1, 0),
+                new Knight("Black", 7, 1),
+                new Pawn("White", 2, 2),
+                new Knight("White", 0, 1)
+            };
 
-            Console.WriteLine("\n========== 3. Перегрузка методов ==========");
-            List<BasePiece> board = new() { new Pawn("White", 2, 2), new Knight("Black", 5, 5) };
+            // Сортировка
+            var sortedBoard = board.OrderBy(p => p.Name).ToList();
+            Console.WriteLine("Отсортированные фигуры:");
+            foreach (var p in sortedBoard)
+            {
+                Console.WriteLine($"- {p.Name} ({p.Color})");
+            }
 
-            BasePiece? foundByName = FindPiece(board, "Пешка");
-            if (foundByName != null) Console.WriteLine($"Найдено по имени: {foundByName.Name}");
+            // Поиск
+            var found = board.FirstOrDefault(p => p.Color == "White" && p.Name == "Конь");
+            if (found != null) Console.WriteLine("Найден белый Конь!");
 
-            BasePiece? foundByCoord = FindPiece(board, 5, 5);
-            if (foundByCoord != null) Console.WriteLine($"Найдено по координатам: {foundByCoord.Name}");
+            Console.WriteLine("\n========== 3. Вычисления LINQ ==========");
+            var whitePieceNames = board
+                .Where(p => p.Color == "White")
+                .Select(p => p.Name);
 
-            Console.WriteLine("\n========== 4. Обобщенный метод (INumber) ==========");
-            Console.WriteLine($"Процент (3 из 12): {CalculatePercentage(3, 12)}%");
-            Console.WriteLine($"Процент (1.5 из 6.0): {CalculatePercentage(1.5, 6.0)}%");
+            Console.WriteLine("Имена белых фигур (обход запроса):");
+            foreach (var name in whitePieceNames)
+            {
+                Console.Write(name + " ");
+            }
+            Console.WriteLine();
 
-            Console.WriteLine("\n========== 5. Обобщенный класс PieceCollection ==========");
-            PieceCollection<Pawn> pawns = new();
-            pawns.Add(new Pawn("White", 3, 3));
-            pawns.Add(new Pawn("White", 4, 4));
-            Console.WriteLine($"Размер коллекции пешек: {pawns.Size}");
-            Console.WriteLine($"Первая пешка: {pawns[0].Name}");
+            Console.WriteLine("\n========== 4. Словарь Dictionary ==========");
+            var capturedPieces = new Dictionary<string, int>
+            {
+                { "Пешка", 2 },
+                { "Конь", 1 }
+            };
+            capturedPieces["Пешка"] += 1;
+
+            foreach (var kvp in capturedPieces)
+            {
+                Console.WriteLine($"Съедено {kvp.Key}: {kvp.Value}");
+            }
+
+            Console.WriteLine("\n========== 5. Окно Span<T> ==========");
+            Span<int> valuesSpan = pieceValues;
+            Span<int> firstThree = valuesSpan.Slice(0, 3);
+            int sum = 0;
+            foreach (int v in firstThree) sum += v;
+            Console.WriteLine($"Сумма стоимостей первых 3 фигур: {sum}");
+
+            // Pattern Matching (Аналог std::variant)
+            Console.WriteLine("\n========== 6. Pattern Matching ==========");
+            var moveLog = new List<ActionData>
+            {
+                new NormalMove("Пешка", 3, 3),
+                new CaptureMove("Конь", "Пешка"),
+                new Castling("White")
+            };
+
+            foreach (var action in moveLog)
+            {
+                string text = action switch
+                {
+                    NormalMove m => $"Ход: {m.PieceName} на ({m.ToRow},{m.ToCol})",
+                    CaptureMove m => $"Взятие: {m.PieceName} съел {m.CapturedName}",
+                    Castling c => $"Рокировка игрока: {c.Color}",
+                    _ => "Неизвестное действие"
+                };
+                Console.WriteLine(text);
+            }
+
+            // Делегаты Func (Аналог std::function)
+            Console.WriteLine("\n========== 7. Делегаты Func ==========");
+            Func<int, int, bool> isValidCoordinate = (row, col) => row >= 0 && row <= 7 && col >= 0 && col <= 7;
+
+            Console.WriteLine($"Координаты (4,4) валидны? {(isValidCoordinate(4, 4) ? "Да" : "Нет")}");
+            Console.WriteLine($"Координаты (10,10) валидны? {(isValidCoordinate(10, 10) ? "Да" : "Нет")}");
+
+            // Захват переменных (C# всегда захватывает по ссылке) 
+            Console.WriteLine("\n========== 8. Захват переменных ==========");
+            int limit = 10;
+            // Лямбда захватывает переменную limit
+            Func<int, bool> byValueOrRef = x => x > limit;
+
+            limit = 30; // Меняем переменную после создания лямбды
+
+            // захват по ссылке неявно
+            Console.WriteLine($"Значение limit изменено на 30. Результат проверки 20 > limit: {(byValueOrRef(20) ? "True" : "False")}");
         }
     }
 }
