@@ -1,81 +1,84 @@
 #include <iostream>
-#include <memory>
 #include <vector>
+#include <memory>
 #include <string>
+#include <concepts>
 
 #include "Pawn.hpp"
 #include "Knight.hpp"
-#include "Bishop.hpp"       
-#include "IArtifactBehavior.hpp"
-#include "Exceptions.hpp"
+#include "Mana.hpp"
+#include "PieceCollection.hpp"
 
 using namespace chess;
 
-void TryActivateShield(BasePiece& piece) {
-    if (auto* shieldable = dynamic_cast<IShieldable*>(&piece)) {
-        shieldable->ActivateShield();
-        std::cout << "Щит активирован для: " << piece.GetName() << "\n";
+// Перегрузка функций (Поиск по имени)
+BasePiece* FindPiece(const std::vector<std::unique_ptr<BasePiece>>& pieces, std::string_view name) {
+    for (const auto& p : pieces) {
+        if (p->GetName() == name) return p.get();
     }
-    else {
-        std::cout << piece.GetName() << " не умеет использовать щит.\n";
-    }
+    return nullptr;
 }
 
-class Player {
-private:
-    std::unique_ptr<IArtifactBehavior> m_currentArtifact;
-public:
-    Player(std::unique_ptr<IArtifactBehavior> artifact) : m_currentArtifact(std::move(artifact)) {}
-    void SetArtifact(std::unique_ptr<IArtifactBehavior> artifact) { m_currentArtifact = std::move(artifact); }
-    void UseArtifact() const { std::cout << "Игрок использует артефакт: " << m_currentArtifact->Use() << "\n"; }
-};
+// Перегрузка функций (Поиск по координатам)
+BasePiece* FindPiece(const std::vector<std::unique_ptr<BasePiece>>& pieces, int row, int col) {
+    for (const auto& p : pieces) {
+        // ИСПОЛЬЗУЕМ НОВЫЕ ГЕТТЕРЫ ЗДЕСЬ:
+        if (p->GetRow() == row && p->GetCol() == col) return p.get();
+    }
+    return nullptr;
+}
+
+// Дружественная функция для вывода иерархии
+std::ostream& operator<<(std::ostream& out, const BasePiece& piece) {
+    return out << piece.Describe();
+}
+
+// Шаблонная функция с концептом
+template <typename T>
+concept Numeric = std::integral<T> || std::floating_point<T>;
+
+template <Numeric T>
+double CalculatePercentage(T part, T total) {
+    if (total == 0) throw std::invalid_argument("Деление на ноль!");
+    return 100.0 * static_cast<double>(part) / static_cast<double>(total);
+}
 
 int main() {
     setlocale(LC_ALL, "Russian");
 
-    std::cout << "========== 1. Множественное наследование и Интерфейсы ==========\n";
+    std::cout << "========== 1. Перегрузка операторов (Класс Mana) ==========\n";
+    Mana cost(10);
+    Mana totalCost = cost * 3 + Mana(5); // Используем перегруженные операторы
+    std::cout << "Общая стоимость: " << totalCost << "\n";
+    std::cout << "cost < totalCost? " << std::boolalpha << (cost < totalCost) << "\n";
+
+    std::cout << "\n========== 2. Дружественная функция вывода ==========\n";
     Pawn pawn("White", 1, 0);
     Knight knight("Black", 7, 1);
-    Bishop bishop("White", 0, 2); 
+    std::cout << pawn << "\n";
+    std::cout << knight << "\n";
 
-    std::cout << "\n========== 2. Использование интерфейса через dynamic_cast ==========\n";
-    TryActivateShield(pawn);  
-    TryActivateShield(bishop); 
-    TryActivateShield(knight); 
+    std::cout << "\n========== 3. Перегрузка функций ==========\n";
+    std::vector<std::unique_ptr<BasePiece>> board;
+    board.push_back(std::make_unique<Pawn>("White", 2, 2));
+    board.push_back(std::make_unique<Knight>("Black", 5, 5));
 
-    std::cout << "\n========== 3. Раннее и позднее связывание ==========\n";
-    std::vector<std::unique_ptr<BasePiece>> pieces;
-    pieces.push_back(std::make_unique<Pawn>("White", 2, 2));
-    pieces.push_back(std::make_unique<Knight>("Black", 5, 5));
-    pieces.push_back(std::make_unique<Bishop>("White", 0, 2)); 
+    BasePiece* foundByName = FindPiece(board, "Пешка");
+    if (foundByName) std::cout << "Найдено по имени: " << foundByName->GetName() << "\n";
 
-    for (const auto& p : pieces) {
-        std::cout << "Тип (Раннее): " << p->BasePiece::GetKind() << "\n";
-        std::cout << "Описание (Позднее): " << p->Describe() << "\n\n";
-    }
+    BasePiece* foundByCoord = FindPiece(board, 5, 5);
+    if (foundByCoord) std::cout << "Найдено по координатам: " << foundByCoord->GetName() << "\n";
 
-    std::cout << "========== 4. Конфигурирование поведения ==========\n";
-    Player player(std::make_unique<ShieldArtifact>());
-    player.UseArtifact();
-    std::cout << "Меняем артефакт...\n";
-    player.SetArtifact(std::make_unique<TeleportArtifact>());
-    player.UseArtifact();
+    std::cout << "\n========== 4. Шаблонная функция и концепт ==========\n";
+    std::cout << "Процент (3 из 12): " << CalculatePercentage(3, 12) << "%\n";
+    std::cout << "Процент (1.5 из 6.0): " << CalculatePercentage(1.5, 6.0) << "%\n";
 
-    std::cout << "\n========== 5. Исключения ==========\n";
-    try {
-        std::cout << "Пытаемся переместить пешку на (3, 3)...\n";
-        pawn.MoveTo(3, 3);
-        std::cout << "Успешный ход!\n";
-
-        std::cout << "Пытаемся переместить коня на (10, 10)...\n";
-        knight.MoveTo(10, 10);
-    }
-    catch (const InvalidMoveException& e) {
-        std::cout << "Поймано исключение: " << e.what() << "\n";
-    }
-    catch (const std::exception& e) {
-        std::cout << "Общая ошибка: " << e.what() << "\n";
-    }
+    std::cout << "\n========== 5. Шаблонный класс PieceCollection ==========\n";
+    PieceCollection<Pawn> pawns;
+    pawns.Add(std::make_unique<Pawn>("White", 3, 3));
+    pawns.Add(std::make_unique<Pawn>("White", 4, 4));
+    std::cout << "Размер коллекции пешек: " << pawns.Size() << "\n";
+    std::cout << "Первая пешка: " << pawns[0].GetName() << "\n";
 
     return 0;
 }
