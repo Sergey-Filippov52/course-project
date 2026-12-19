@@ -1,84 +1,147 @@
 #include <iostream>
 #include <vector>
+#include <array>
+#include <map>
+#include <algorithm>
+#include <ranges>
+#include <variant>
+#include <functional>
+#include <span>
 #include <memory>
 #include <string>
-#include <concepts>
 
 #include "Pawn.hpp"
 #include "Knight.hpp"
-#include "Mana.hpp"
-#include "PieceCollection.hpp"
 
 using namespace chess;
 
-// Перегрузка функций (Поиск по имени)
-BasePiece* FindPiece(const std::vector<std::unique_ptr<BasePiece>>& pieces, std::string_view name) {
-    for (const auto& p : pieces) {
-        if (p->GetName() == name) return p.get();
-    }
-    return nullptr;
-}
+// --- 1. std::variant для описания действий ---
+struct NormalMove {
+    std::string pieceName;
+    int toRow;
+    int toCol;
+};
 
-// Перегрузка функций (Поиск по координатам)
-BasePiece* FindPiece(const std::vector<std::unique_ptr<BasePiece>>& pieces, int row, int col) {
-    for (const auto& p : pieces) {
-        // ИСПОЛЬЗУЕМ НОВЫЕ ГЕТТЕРЫ ЗДЕСЬ:
-        if (p->GetRow() == row && p->GetCol() == col) return p.get();
-    }
-    return nullptr;
-}
+struct CaptureMove {
+    std::string pieceName;
+    std::string capturedName;
+};
 
-// Дружественная функция для вывода иерархии
-std::ostream& operator<<(std::ostream& out, const BasePiece& piece) {
-    return out << piece.Describe();
-}
+struct Castling {
+    std::string color;
+};
 
-// Шаблонная функция с концептом
-template <typename T>
-concept Numeric = std::integral<T> || std::floating_point<T>;
+using Action = std::variant<NormalMove, CaptureMove, Castling>;
 
-template <Numeric T>
-double CalculatePercentage(T part, T total) {
-    if (total == 0) throw std::invalid_argument("Деление на ноль!");
-    return 100.0 * static_cast<double>(part) / static_cast<double>(total);
-}
+// Шаблон для посещения variant
+template <typename... Handlers>
+struct Overloaded : Handlers... {
+    using Handlers::operator()...;
+};
+template <typename... Handlers>
+Overloaded(Handlers...) -> Overloaded<Handlers...>;
+
 
 int main() {
     setlocale(LC_ALL, "Russian");
 
-    std::cout << "========== 1. Перегрузка операторов (Класс Mana) ==========\n";
-    Mana cost(10);
-    Mana totalCost = cost * 3 + Mana(5); // Используем перегруженные операторы
-    std::cout << "Общая стоимость: " << totalCost << "\n";
-    std::cout << "cost < totalCost? " << std::boolalpha << (cost < totalCost) << "\n";
+    // Контейнеры (std::array)
+    std::cout << "========== 1. Статический массив std::array ==========\n";
+    // Стоимость фигур: [Пешка, Конь, Слон, Ладья, Ферзь, Король]
+    const std::array<int, 6> PIECE_VALUES{ 1, 3, 3, 5, 9, 100 };
+    std::cout << "Стоимость Коня (индекс 1): " << PIECE_VALUES[1] << "\n";
 
-    std::cout << "\n========== 2. Дружественная функция вывода ==========\n";
-    Pawn pawn("White", 1, 0);
-    Knight knight("Black", 7, 1);
-    std::cout << pawn << "\n";
-    std::cout << knight << "\n";
-
-    std::cout << "\n========== 3. Перегрузка функций ==========\n";
+    // 2. Контейнеры и Алгоритмы (std::vector, std::ranges)
+    std::cout << "\n========== 2. Вектор и Алгоритмы ==========\n";
     std::vector<std::unique_ptr<BasePiece>> board;
+    board.push_back(std::make_unique<Pawn>("White", 1, 0));
+    board.push_back(std::make_unique<Knight>("Black", 7, 1));
     board.push_back(std::make_unique<Pawn>("White", 2, 2));
-    board.push_back(std::make_unique<Knight>("Black", 5, 5));
+    board.push_back(std::make_unique<Knight>("White", 0, 1));
 
-    BasePiece* foundByName = FindPiece(board, "Пешка");
-    if (foundByName) std::cout << "Найдено по имени: " << foundByName->GetName() << "\n";
+    // Сортировка лямбда-функцией
+    std::ranges::sort(board, [](const auto& a, const auto& b) {
+        return a->GetName() < b->GetName();
+        });
 
-    BasePiece* foundByCoord = FindPiece(board, 5, 5);
-    if (foundByCoord) std::cout << "Найдено по координатам: " << foundByCoord->GetName() << "\n";
+    std::cout << "Отсортированные фигуры:\n";
+    for (const auto& p : board) {
+        std::cout << "- " << p->GetName() << " (" << p->GetColor() << ")\n";
+    }
 
-    std::cout << "\n========== 4. Шаблонная функция и концепт ==========\n";
-    std::cout << "Процент (3 из 12): " << CalculatePercentage(3, 12) << "%\n";
-    std::cout << "Процент (1.5 из 6.0): " << CalculatePercentage(1.5, 6.0) << "%\n";
+    // Поиск
+    auto found = std::ranges::find_if(board, [](const auto& p) {
+        return p->GetColor() == "White" && p->GetName() == "Конь";
+        });
+    if (found != board.end()) {
+        std::cout << "Найден белый Конь!\n";
+    }
 
-    std::cout << "\n========== 5. Шаблонный класс PieceCollection ==========\n";
-    PieceCollection<Pawn> pawns;
-    pawns.Add(std::make_unique<Pawn>("White", 3, 3));
-    pawns.Add(std::make_unique<Pawn>("White", 4, 4));
-    std::cout << "Размер коллекции пешек: " << pawns.Size() << "\n";
-    std::cout << "Первая пешка: " << pawns[0].GetName() << "\n";
+    std::cout << "\n========== 3. Представления std::views ==========\n";
+    // Берем только белые фигуры и выводим их имена (вычисления откладываются до цикла)
+    auto whitePieceNames = board
+        | std::views::filter([](const auto& p) { return p->GetColor() == "White"; })
+        | std::views::transform([](const auto& p) { return p->GetName(); });
+
+    std::cout << "Имена белых фигур (обход представления):\n";
+    for (const auto& name : whitePieceNames) {
+        std::cout << name << " ";
+    }
+    std::cout << "\n";
+
+    std::cout << "\n========== 4. Ассоциативный контейнер std::map ==========\n";
+    std::map<std::string, int> capturedPieces;
+    capturedPieces["Пешка"] = 2;
+    capturedPieces["Конь"] = 1;
+    capturedPieces["Пешка"] += 1; // Стало 3
+
+    for (const auto& [name, count] : capturedPieces) {
+        std::cout << "Съедено " << name << ": " << count << "\n";
+    }
+
+    std::cout << "\n========== 5. Окно std::span ==========\n";
+    // Функция, принимающая только первые 3 элемента массива
+    auto printFirstThree = [](std::span<const int> values) {
+        int sum = 0;
+        for (int v : values) sum += v;
+        return sum;
+        };
+    std::cout << "Сумма стоимостей первых 3 фигур: "
+        << printFirstThree(std::span{ PIECE_VALUES }.first(3)) << "\n";
+
+    std::cout << "\n========== 6. Безопасное объединение std::variant ==========\n";
+    std::vector<Action> moveLog;
+    moveLog.push_back(NormalMove{ "Пешка", 3, 3 });
+    moveLog.push_back(CaptureMove{ "Конь", "Пешка" });
+    moveLog.push_back(Castling{ "White" });
+
+    for (const auto& action : moveLog) {
+        std::visit(Overloaded{
+            [](const NormalMove& m) { std::cout << "Ход: " << m.pieceName << " на (" << m.toRow << "," << m.toCol << ")\n"; },
+            [](const CaptureMove& m) { std::cout << "Взятие: " << m.pieceName << " съел " << m.capturedName << "\n"; },
+            [](const Castling& c) { std::cout << "Рокировка игрока: " << c.color << "\n"; }
+            }, action);
+    }
+
+    std::cout << "\n========== 7. Обертка для функций std::function ==========\n";
+    // Храним правило валидации хода в переменной
+    std::function<bool(int, int)> isValidCoordinate = [](int row, int col) {
+        return row >= 0 && row <= 7 && col >= 0 && col <= 7;
+        };
+
+    std::cout << "Координаты (4,4) валидны? " << (isValidCoordinate(4, 4) ? "Да" : "Нет") << "\n";
+    std::cout << "Координаты (10,10) валидны? " << (isValidCoordinate(10, 10) ? "Да" : "Нет") << "\n";
+
+    // Захват переменных лямбда-функциями
+    std::cout << "\n========== 8. Захват по значению и ссылке ==========\n";
+    int limit = 10;
+    auto byValue = [limit](int x) { return x > limit; };
+    auto byRef = [&limit](int x) { return x > limit; };
+
+    limit = 30;
+
+    std::cout << "Захват по значению (limit=10): " << (byValue(20) ? "True" : "False") << "\n";
+    std::cout << "Захват по ссылке (limit=30): " << (byRef(20) ? "True" : "False") << "\n";
 
     return 0;
 }

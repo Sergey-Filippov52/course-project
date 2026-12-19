@@ -41,7 +41,9 @@ namespace chess {
 
         void MoveTo(int row, int col);
         static int GetCreatedCount() { return s_createdCount; }
+
         std::string GetName() const { return m_name; }
+        std::string GetColor() const { return m_color; } 
 
         int GetRow() const { return m_position->row; }
         int GetCol() const { return m_position->col; }
