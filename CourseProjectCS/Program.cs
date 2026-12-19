@@ -1,83 +1,65 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 
 namespace Chess
 {
     internal class Program
     {
-        static void TryActivateShield(BasePiece piece)
+        // Перегрузка методов: поиск по имени
+        static BasePiece? FindPiece(List<BasePiece> pieces, string name)
         {
-            if (piece is IShieldable shieldable)
-            {
-                shieldable.ActivateShield();
-                Console.WriteLine($"Щит активирован для: {piece.Name}");
-            }
-            else
-            {
-                Console.WriteLine($"{piece.Name} не умеет использовать щит.");
-            }
+            return pieces.Find(p => p.Name == name);
         }
 
-        static void Main(string[] args)
+        // Перегрузка методов: поиск по координатам
+        static BasePiece? FindPiece(List<BasePiece> pieces, int row, int col)
+        {
+            return pieces.Find(p => p.Position.Row == row && p.Position.Col == col);
+        }
+
+        // Обобщенный метод с ограничением INumber (доступно в .NET 7+)
+        static double CalculatePercentage<T>(T part, T total) where T : INumber<T>
+        {
+            if (total == T.Zero) throw new DivideByZeroException("Деление на ноль!");
+            return 100.0 * double.CreateChecked(part) / double.CreateChecked(total);
+        }
+
+        static void Main()
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-            Console.WriteLine("========== 1. Множественное наследование и Интерфейсы ==========");
+            Console.WriteLine("========== 1. Перегрузка операторов (Класс Mana) ==========");
+            Mana cost = new Mana(10);
+            Mana totalCost = cost * 3 + new Mana(5);
+            Console.WriteLine($"Общая стоимость: {totalCost}");
+            Console.WriteLine($"cost < totalCost? {cost < totalCost}");
+
+            Console.WriteLine("\n========== 2. Переопределение ToString() ==========");
             Pawn pawn = new Pawn("White", 1, 0);
             Knight knight = new Knight("Black", 7, 1);
-            Bishop bishop = new Bishop("White", 0, 2);
+            Console.WriteLine(pawn.ToString());
+            Console.WriteLine(knight.ToString());
 
-            Console.WriteLine("\n========== 2. Использование интерфейса через оператор is ==========");
-            TryActivateShield(pawn);
-            TryActivateShield(bishop);
-            TryActivateShield(knight);
+            Console.WriteLine("\n========== 3. Перегрузка методов ==========");
+            List<BasePiece> board = new() { new Pawn("White", 2, 2), new Knight("Black", 5, 5) };
 
-            Console.WriteLine("\n========== 3. Раннее и позднее связывание ==========");
-            List<BasePiece> pieces = new List<BasePiece> { pawn, knight };
+            BasePiece? foundByName = FindPiece(board, "Пешка");
+            if (foundByName != null) Console.WriteLine($"Найдено по имени: {foundByName.Name}");
 
-            foreach (var p in pieces)
-            {
-                Console.WriteLine($"Тип (Раннее): {p.GetKind()}");
-                Console.WriteLine($"Описание (Позднее): {p.Describe()}\n");
-            }
+            BasePiece? foundByCoord = FindPiece(board, 5, 5);
+            if (foundByCoord != null) Console.WriteLine($"Найдено по координатам: {foundByCoord.Name}");
 
-            Console.WriteLine("========== 4. Конфигурирование поведения ==========");
-            Player player = new Player(new ShieldArtifact());
-            player.UseArtifact();
+            Console.WriteLine("\n========== 4. Обобщенный метод (INumber) ==========");
+            Console.WriteLine($"Процент (3 из 12): {CalculatePercentage(3, 12)}%");
+            Console.WriteLine($"Процент (1.5 из 6.0): {CalculatePercentage(1.5, 6.0)}%");
 
-            Console.WriteLine("Меняем артефакт...");
-            player.SetArtifact(new TeleportArtifact());
-            player.UseArtifact();
-
-            Console.WriteLine("\n========== 5. Исключения и блок using ==========");
-            using (GameLogger logger = new GameLogger())
-            {
-                try
-                {
-                    logger.Write("Пытаемся переместить пешку на (3, 3)...");
-                    pawn.MoveTo(3, 3);
-                    logger.Write("Успешный ход!");
-
-                    logger.Write("Пытаемся переместить коня на (10, 10)...");
-                    knight.MoveTo(10, 10);
-                }
-                catch (InvalidMoveException ex)
-                {
-                    logger.Write($"Поймано исключение: {ex.Message}");
-                }
-                catch (Exception ex)
-                {
-                    logger.Write($"Общая ошибка: {ex.Message}");
-                }
-            }
-
-            Console.WriteLine("\n========== 6. Стандартный интерфейс IComparable ==========");
-            pieces.Sort();
-            Console.WriteLine("Фигуры отсортированы по имени:");
-            foreach (var p in pieces)
-            {
-                Console.WriteLine(p.Name);
-            }
+            Console.WriteLine("\n========== 5. Обобщенный класс PieceCollection ==========");
+            PieceCollection<Pawn> pawns = new();
+            pawns.Add(new Pawn("White", 3, 3));
+            pawns.Add(new Pawn("White", 4, 4));
+            Console.WriteLine($"Размер коллекции пешек: {pawns.Size}");
+            Console.WriteLine($"Первая пешка: {pawns[0].Name}");
         }
     }
 }
