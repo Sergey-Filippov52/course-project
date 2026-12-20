@@ -2,7 +2,6 @@
 #include "Board.hpp"
 #include "Player.hpp"
 #include "BasePiece.hpp"
-#include "Exceptions.hpp"
 #include <utility>
 
 namespace chess {
@@ -18,7 +17,7 @@ namespace chess {
         BasePiece* piece = board.GetPiece(targets[0]);
         if (!piece || piece->GetColor() != player.GetColor()) return false;
         auto* shieldable = dynamic_cast<IShieldable*>(piece);
-        if (!shieldable) return false;  // король не может иметь щит
+        if (!shieldable) return false;
         shieldable->ActivateShield();
         return true;
     }
@@ -34,8 +33,7 @@ namespace chess {
         BasePiece* a = board.GetPiece(targets[0]);
         BasePiece* b = board.GetPiece(targets[1]);
         if (!a || !b) return false;
-        if (a->GetColor() != player.GetColor() || b->GetColor() != player.GetColor())
-            return false;
+        if (a->GetColor() != player.GetColor() || b->GetColor() != player.GetColor()) return false;
         board.SwapPieces(a, b);
         return true;
     }
@@ -50,9 +48,7 @@ namespace chess {
         if (targets.size() != 1) return false;
         BasePiece* piece = board.GetPiece(targets[0]);
         if (!piece || piece->GetColor() != player.GetColor()) return false;
-        // ƒл€ игрока Ђусилениеї разрешает вз€тие волшебника по правилам фигуры Ч отмечаем мета-флагом
-        m_type = ArtifactType::Boost;
-        piece->SetHasMoved(false);
+        piece->SetBoostActive(true);
         return true;
     }
 
@@ -62,7 +58,7 @@ namespace chess {
 
     SourceArtifact::SourceArtifact() : Artifact(ArtifactType::Source, 0, "»сточник") {}
 
-    bool SourceArtifact::Apply(Player& player, Board& board, std::span<const Position>) {
+    bool SourceArtifact::Apply(Player& player, Board&, std::span<const Position>) {
         if (player.GetMana().Value() < 1) return false;
         player.SpendMana(1);
         player.SetMana(player.GetMana() * 2);

@@ -1,35 +1,48 @@
 #pragma once
-
 #include "BasePiece.hpp"
+#include "Artifact.hpp"
+#include "Wizard.hpp"
+#include <array>
 #include <memory>
+#include <vector>
 
-namespace chess
-{
+namespace chess {
 
-    class Board
-    {
-    private:
-        static constexpr auto TAG = "board";
-        static constexpr int BOARD_ROWS = 8;
-        static constexpr int BOARD_COLS = 10;
-
-        std::unique_ptr<BasePiece> m_grid[BOARD_ROWS][BOARD_COLS];
-
+    class Board {
     public:
+        struct Cell {
+            std::unique_ptr<BasePiece> piece;
+            Wizard* wizard = nullptr;
+            std::unique_ptr<Artifact> artifact;
+        };
+
         Board();
-        ~Board();
 
-        Board(const Board&) = delete;
-        Board(Board&&) = delete;
-        Board& operator=(const Board&) = delete;
-        Board& operator=(Board&&) = delete;
+        bool InBounds(Position p) const;
+        Cell& GetCell(Position p);
+        const Cell& GetCell(Position p) const;
 
-        [[nodiscard]] bool IsCellFree(int row, int col) const;
-        [[nodiscard]] BasePiece* GetPieceAt(int row, int col) const;
+        BasePiece* GetPiece(Position p) const;
+        Wizard* GetWizard(Position p) const;
+        Artifact* GetArtifact(Position p) const;
 
-        bool PlacePiece(std::unique_ptr<BasePiece> piece, int row, int col);
-        std::unique_ptr<BasePiece> RemovePiece(int row, int col);
+        bool IsFreeForPiece(Position p) const;
+        bool IsCompletelyFree(Position p) const;
+
+        bool PlacePiece(std::unique_ptr<BasePiece> piece, Position p);
+        std::unique_ptr<BasePiece> RemovePiece(Position p);
+
+        bool PlaceArtifact(std::unique_ptr<Artifact> artifact, Position p);
+        std::unique_ptr<Artifact> RemoveArtifact(Position p);
+
+        void SetWizard(Position p, Wizard* wizard);
+        void MovePiece(Position from, Position to);
+        void SwapPieces(BasePiece* a, BasePiece* b);
+
         void Print() const;
+
+    private:
+        std::array<std::array<Cell, BOARD_COLS>, BOARD_ROWS> m_grid;
     };
 
-}
+} // namespace chess

@@ -1,37 +1,57 @@
 #pragma once
-
-#include "chess_board.hpp"
+#include "Board.hpp"
+#include "Player.hpp"
+#include "Wizard.hpp"
 #include <memory>
+#include <span>
+#include <string>
+#include <vector>
 
-namespace chess
-{
+namespace chess {
 
-    class Game
-    {
+    class Game {
     private:
-        static constexpr auto TAG = "game";
-
         Board m_board;
-        int   m_currentPlayer{ 1 };
-        int   m_wizardCount{ 2 };
+        Player m_white;
+        Player m_black;
+        Player* m_current;
+        std::vector<std::unique_ptr<Wizard>> m_wizards;
+        bool m_gameOver = false;
+        std::string m_winner;
+
+        void SetupPieces();
+        void SetupWizards();
+        void DestroyPiece(Position p);
+        void RemoveWizard(Wizard* w);
+        void SpawnWizard(int row, int col, int dir);
+        void MoveWizard(Wizard* w);
+
+        bool IsSquareAttacked(Position pos, PieceColor byColor) const;
+        bool IsKingInCheck(PieceColor color) const;
+        bool IsMoveLegal(BasePiece* piece, Position from, Position to);
+        bool HasAnyLegalMove(PieceColor color);
+        void CheckKings();
+        void CheckVictory();
+        void ProcessWizardTurn();
+        void NextTurn();
+
+        bool TryMove(Position from, Position to);
+        bool TryUseArtifact(int index, std::span<const Position> targets);
 
     public:
         Game();
-        ~Game();
 
-        Game(const Game&) = delete;
-        Game(Game&&) = delete;
-        Game& operator=(const Game&) = delete;
-        Game& operator=(Game&&) = delete;
+        void Setup();
+        void Run();
 
-        [[nodiscard]] Board& GetBoard();
-        [[nodiscard]] const Board& GetBoard() const;
-        [[nodiscard]] int          GetWizardCount() const;
+        Board& GetBoard() { return m_board; }
+        Player& CurrentPlayer() { return *m_current; }
+        Player& Opponent() { return (m_current == &m_white) ? m_black : m_white; }
+        bool IsGameOver() const { return m_gameOver; }
+        const std::string& Winner() const { return m_winner; }
 
-        void Start();
-        bool MakeMove(std::unique_ptr<BasePiece> piece, int row, int col);
-        void SpawnWizards();
-        bool CheckVictory() const;
+        void PrintStatus() const;
+        std::string HelpText() const;
     };
 
 } // namespace chess

@@ -1,21 +1,14 @@
 #pragma once
 #include "Types.hpp"
-#include <iosfwd>
+#include "IShieldable.hpp"
 #include <memory>
+#include <ostream>
 #include <string>
 #include <vector>
 
 namespace chess {
 
     class Board;
-
-    class IShieldable {
-    public:
-        virtual ~IShieldable() = default;
-        virtual void ActivateShield() = 0;
-        virtual bool IsShieldActive() const = 0;
-        virtual void BreakShield() = 0;
-    };
 
     struct PieceMeta {
         std::string flavorText;
@@ -30,6 +23,7 @@ namespace chess {
         int m_manaCost;
         bool m_hasShield = false;
         bool m_hasMoved = false;
+        bool m_boostActive = false;
 
     public:
         BasePiece(PieceColor color, PieceType type, Position pos, int manaCost);
@@ -40,7 +34,6 @@ namespace chess {
         virtual ~BasePiece();
 
         std::string GetKind() const { return "Базовая фигура"; }
-
         virtual std::string Describe() const;
         virtual std::vector<Position> GetValidMoves(const Board& board) const = 0;
         virtual std::unique_ptr<BasePiece> Clone() const = 0;
@@ -52,10 +45,12 @@ namespace chess {
         int GetManaCost() const { return m_manaCost; }
         bool HasMoved() const { return m_hasMoved; }
         bool HasShield() const { return m_hasShield; }
+        bool HasBoostActive() const { return m_boostActive; }
 
         void SetPosition(Position pos) { m_pos = pos; }
         void SetHasMoved(bool v) { m_hasMoved = v; }
         void SetShield(bool v) { m_hasShield = v; }
+        void SetBoostActive(bool v) { m_boostActive = v; }
 
         friend std::ostream& operator<<(std::ostream& out, const BasePiece& p) {
             return out << p.Describe();

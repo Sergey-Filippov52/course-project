@@ -72,7 +72,7 @@ namespace chess {
 
         for (int dc : {-1, 1}) {
             Position diag{ m_pos.row + dir, m_pos.col + dc };
-            if (CanCapture(board, diag, m_color, false)) moves.push_back(diag);
+            if (CanCapture(board, diag, m_color, m_boostActive)) moves.push_back(diag);
         }
         return moves;
     }
@@ -93,7 +93,7 @@ namespace chess {
         };
         for (const auto& o : offsets) {
             Position p{ m_pos.row + o.row, m_pos.col + o.col };
-            if (CanStepOrCapture(board, p, m_color, false)) moves.push_back(p);
+            if (CanStepOrCapture(board, p, m_color, m_boostActive)) moves.push_back(p);
         }
         return moves;
     }
@@ -109,7 +109,7 @@ namespace chess {
 
     std::vector<Position> Bishop::GetValidMoves(const Board& board) const {
         static const std::vector<Position> dirs{ {1,1},{1,-1},{-1,1},{-1,-1} };
-        return SlidingMoves(board, m_pos, m_color, false, dirs);
+        return SlidingMoves(board, m_pos, m_color, m_boostActive, dirs);
     }
 
     std::unique_ptr<BasePiece> Bishop::Clone() const { return std::make_unique<Bishop>(*this); }
@@ -123,7 +123,7 @@ namespace chess {
 
     std::vector<Position> Rook::GetValidMoves(const Board& board) const {
         static const std::vector<Position> dirs{ {1,0},{-1,0},{0,1},{0,-1} };
-        return SlidingMoves(board, m_pos, m_color, false, dirs);
+        return SlidingMoves(board, m_pos, m_color, m_boostActive, dirs);
     }
 
     std::unique_ptr<BasePiece> Rook::Clone() const { return std::make_unique<Rook>(*this); }
@@ -139,7 +139,7 @@ namespace chess {
         static const std::vector<Position> dirs{
             {1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}
         };
-        return SlidingMoves(board, m_pos, m_color, false, dirs);
+        return SlidingMoves(board, m_pos, m_color, m_boostActive, dirs);
     }
 
     std::unique_ptr<BasePiece> Queen::Clone() const { return std::make_unique<Queen>(*this); }
@@ -157,7 +157,7 @@ namespace chess {
             for (int dc = -1; dc <= 1; ++dc) {
                 if (dr == 0 && dc == 0) continue;
                 Position p{ m_pos.row + dr, m_pos.col + dc };
-                if (CanStepOrCapture(board, p, m_color, false)) moves.push_back(p);
+                if (CanStepOrCapture(board, p, m_color, m_boostActive)) moves.push_back(p);
             }
         }
         return moves;
