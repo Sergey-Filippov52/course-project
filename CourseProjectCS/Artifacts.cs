@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace Chess
 {
@@ -34,11 +33,12 @@ namespace Chess
 
     public sealed class ShieldArtifact : Artifact
     {
-        public ShieldArtifact() : base(ArtifactType::Shield, 2, "Щит") { }
+        public ShieldArtifact() : base(ArtifactType.Shield, 2, "Щит") { }
 
         public override bool Apply(Player player, Board board, ReadOnlySpan<Position> targets)
         {
             if (targets.Length != 1) return false;
+
             BasePiece? piece = board.GetPiece(targets[0]);
             if (piece == null || piece.Color != player.Color) return false;
 
@@ -47,6 +47,8 @@ namespace Chess
                 shieldable.ActivateShield();
                 return true;
             }
+
+            // Король не реализует IShieldable, поэтому щит на него не накладывается
             return false;
         }
 
@@ -56,15 +58,17 @@ namespace Chess
 
     public sealed class ExchangeArtifact : Artifact
     {
-        public ExchangeArtifact() : base(ArtifactType::Exchange, 2, "Обмен") { }
+        public ExchangeArtifact() : base(ArtifactType.Exchange, 2, "Обмен") { }
 
         public override bool Apply(Player player, Board board, ReadOnlySpan<Position> targets)
         {
             if (targets.Length != 2) return false;
+
             BasePiece? a = board.GetPiece(targets[0]);
             BasePiece? b = board.GetPiece(targets[1]);
             if (a == null || b == null) return false;
             if (a.Color != player.Color || b.Color != player.Color) return false;
+
             board.SwapPieces(a, b);
             return true;
         }
@@ -75,13 +79,15 @@ namespace Chess
 
     public sealed class BoostArtifact : Artifact
     {
-        public BoostArtifact() : base(ArtifactType::Boost, 3, "Усиление") { }
+        public BoostArtifact() : base(ArtifactType.Boost, 3, "Усиление") { }
 
         public override bool Apply(Player player, Board board, ReadOnlySpan<Position> targets)
         {
             if (targets.Length != 1) return false;
+
             BasePiece? piece = board.GetPiece(targets[0]);
             if (piece == null || piece.Color != player.Color) return false;
+
             piece.SetBoostActive(true);
             return true;
         }
@@ -92,11 +98,12 @@ namespace Chess
 
     public sealed class SourceArtifact : Artifact
     {
-        public SourceArtifact() : base(ArtifactType::Source, 1, "Источник") { }
+        public SourceArtifact() : base(ArtifactType.Source, 1, "Источник") { }
 
         public override bool Apply(Player player, Board board, ReadOnlySpan<Position> targets)
         {
             if (player.Mana.Amount < 1) return false;
+
             player.SpendMana(1);
             player.SetMana(player.Mana * 2);
             return true;
@@ -108,14 +115,16 @@ namespace Chess
 
     public sealed class TeleportArtifact : Artifact
     {
-        public TeleportArtifact() : base(ArtifactType::Teleport, 2, "Телепорт") { }
+        public TeleportArtifact() : base(ArtifactType.Teleport, 2, "Телепорт") { }
 
         public override bool Apply(Player player, Board board, ReadOnlySpan<Position> targets)
         {
             if (targets.Length != 2) return false;
+
             BasePiece? piece = board.GetPiece(targets[0]);
             if (piece == null || piece.Color != player.Color) return false;
             if (!board.IsCompletelyFree(targets[1])) return false;
+
             board.MovePiece(targets[0], targets[1]);
             return true;
         }
