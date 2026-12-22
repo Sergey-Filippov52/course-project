@@ -55,6 +55,13 @@ namespace chess {
             return ParsePosition(a, from) && ParsePosition(b, to);
         }
 
+        bool WantsReplay(const std::string& answer) {
+            if (answer.empty()) return false;
+            char c = static_cast<char>(
+                std::tolower(static_cast<unsigned char>(answer[0])));
+            return c == 'y' || c == 'д';
+        }
+
     } // namespace
 
     Game::Game()
@@ -132,6 +139,43 @@ namespace chess {
         m_board.SetWizard(pos, raw);
     }
 
+    int Game::FindFreeColumn(int row, int preferredCol) const {
+        if (row < 0 || row >= BOARD_ROWS) return -1;
+        for (int offset = 0; offset < BOARD_COLS; ++offset) {
+            int left = preferredCol - offset;
+            if (left >= 0 && m_board.GetWizard({ row, left }) == nullptr) return left;
+            if (offset != 0) {
+                int right = preferredCol + offset;
+                if (right < BOARD_COLS && m_board.GetWizard({ row, right }) == nullptr) return right;
+            }
+        }
+        return -1;
+    }
+
+    void Game::SpawnWizardPair(int preferredCol) {
+        int minRow = BOARD_ROWS;
+        int maxRow = -1;
+
+        for (const auto& w : m_wizards) {
+            int r = w->GetPosition().row;
+            if (r < minRow) minRow = r;
+            if (r > maxRow) maxRow = r;
+        }
+        if (maxRow < 0) return;
+
+        int newTopRow = minRow - 1;
+        int newBottomRow = maxRow + 1;
+
+        if (newTopRow >= 0) {
+            int col = FindFreeColumn(newTopRow, preferredCol);
+            if (col != -1) SpawnWizard(newTopRow, col, -1);
+        }
+        if (newBottomRow < BOARD_ROWS) {
+            int col = FindFreeColumn(newBottomRow, preferredCol);
+            if (col != -1) SpawnWizard(newBottomRow, col, +1);
+        }
+    }
+
     void Game::MoveWizard(Wizard* w) {
         Position old = w->GetPosition();
         int dir = w->GetDirection();
@@ -169,8 +213,7 @@ namespace chess {
         w->IncrementMoveCount();
 
         if (boost) {
-            SpawnWizard(old.row - 1, next.col, -1);
-            SpawnWizard(old.row + 1, next.col, +1);
+            SpawnWizardPair(next.col);
         }
 
         if (w->GetMoveCount() % 2 == 1) {
@@ -181,23 +224,25 @@ namespace chess {
     }
 
     bool Game::IsSquareAttacked(Position pos, PieceColor byColor) const {
-        const Player& player = (byColor == PieceColor::White) ? m_white : m_black;
-        for (BasePiece* piece : player.GetPieces()) {
-            if (!piece) continue;
+        for (int r = 0; r < BOARD_ROWS; ++r) {
+            for (int c = 0; c < BOARD_COLS; ++c) {
+                BasePiece* piece = m_board.GetPiece({ r, c });
+                if (!piece || piece->GetColor() != byColor) continue;
 
-            if (piece->GetType() == PieceType::Pawn) {
-                int dir = (byColor == PieceColor::White) ? 1 : -1;
-                for (int dc : {-1, 1}) {
-                    if (piece->GetPosition().row + dir == pos.row &&
-                        piece->GetPosition().col + dc == pos.col) {
-                        return true;
+                if (piece->GetType() == PieceType::Pawn) {
+                    int dir = (byColor == PieceColor::White) ? 1 : -1;
+                    for (int dc : {-1, 1}) {
+                        if (piece->GetPosition().row + dir == pos.row &&
+                            piece->GetPosition().col + dc == pos.col) {
+                            return true;
+                        }
                     }
                 }
-            }
-            else {
-                auto moves = piece->GetValidMoves(m_board);
-                if (std::find(moves.begin(), moves.end(), pos) != moves.end()) {
-                    return true;
+                else {
+                    auto moves = piece->GetValidMoves(m_board);
+                    if (std::find(moves.begin(), moves.end(), pos) != moves.end()) {
+                        return true;
+                    }
                 }
             }
         }
@@ -205,11 +250,15 @@ namespace chess {
     }
 
     bool Game::IsKingInCheck(PieceColor color) const {
-        const Player& player = (color == PieceColor::White) ? m_white : m_black;
-        for (BasePiece* piece : player.GetPieces()) {
-            if (piece && piece->GetType() == PieceType::King) {
-                PieceColor opposite = (color == PieceColor::White) ? PieceColor::Black : PieceColor::White;
-                return IsSquareAttacked(piece->GetPosition(), opposite);
+        for (int r = 0; r < BOARD_ROWS; ++r) {
+            for (int c = 0; c < BOARD_COLS; ++c) {
+                BasePiece* piece = m_board.GetPiece({ r, c });
+                if (piece && piece->GetColor() == color &&
+                    piece->GetType() == PieceType::King) {
+                    PieceColor opposite = (color == PieceColor::White)
+                        ? PieceColor::Black : PieceColor::White;
+                    return IsSquareAttacked(piece->GetPosition(), opposite);
+                }
             }
         }
         return true;
@@ -247,12 +296,14 @@ namespace chess {
     }
 
     bool Game::HasAnyLegalMove(PieceColor color) {
-        Player& player = (color == PieceColor::White) ? m_white : m_black;
-        for (BasePiece* piece : player.GetPieces()) {
-            if (!piece) continue;
-            auto moves = piece->GetValidMoves(m_board);
-            for (const Position& to : moves) {
-                if (IsMoveLegal(piece, piece->GetPosition(), to)) return true;
+        for (int r = 0; r < BOARD_ROWS; ++r) {
+            for (int c = 0; c < BOARD_COLS; ++c) {
+                BasePiece* piece = m_board.GetPiece({ r, c });
+                if (!piece || piece->GetColor() != color) continue;
+                auto moves = piece->GetValidMoves(m_board);
+                for (const Position& to : moves) {
+                    if (IsMoveLegal(piece, piece->GetPosition(), to)) return true;
+                }
             }
         }
         return false;
@@ -264,11 +315,13 @@ namespace chess {
         bool whiteKing = false;
         bool blackKing = false;
 
-        for (BasePiece* p : m_white.GetPieces()) {
-            if (p && p->GetType() == PieceType::King) whiteKing = true;
-        }
-        for (BasePiece* p : m_black.GetPieces()) {
-            if (p && p->GetType() == PieceType::King) blackKing = true;
+        for (int r = 0; r < BOARD_ROWS; ++r) {
+            for (int c = 0; c < BOARD_COLS; ++c) {
+                BasePiece* p = m_board.GetPiece({ r, c });
+                if (!p || p->GetType() != PieceType::King) continue;
+                if (p->GetColor() == PieceColor::White) whiteKing = true;
+                else blackKing = true;
+            }
         }
 
         bool wizardsAlive = !m_wizards.empty();
@@ -312,6 +365,12 @@ namespace chess {
         if (piece->GetColor() != m_current->GetColor())
             throw InvalidMoveException("это не ваша фигура");
 
+        if (piece->GetType() == PieceType::King && std::abs(to.col - from.col) == 2) {
+            if (!m_board.InBounds(to))
+                throw InvalidMoveException("клетка за пределами доски");
+            return TryCastle(from, to);
+        }
+
         BasePiece* target = m_board.GetPiece(to);
         if (target && target->GetType() == PieceType::King)
             throw InvalidMoveException("короля взять нельзя");
@@ -319,6 +378,12 @@ namespace chess {
         auto moves = piece->GetValidMoves(m_board);
         if (std::find(moves.begin(), moves.end(), to) == moves.end())
             throw InvalidMoveException("фигура не может так пойти: путь занят или ход не по правилам");
+
+        if (target && target->HasShield()) {
+            target->SetShield(false);
+            m_current->AddMana(Mana(target->GetManaCost()));
+            return true;
+        }
 
         Wizard* wiz = m_board.GetWizard(to);
         if (wiz && !piece->HasBoostActive())
@@ -354,14 +419,108 @@ namespace chess {
         if (piece->GetType() == PieceType::Pawn) {
             int lastRow = (piece->GetColor() == PieceColor::White) ? 7 : 0;
             if (to.row == lastRow) {
-                PieceColor color = piece->GetColor();
-                m_current->UnregisterPiece(piece);
-                m_board.RemovePiece(to);
-                auto queen = std::make_unique<Queen>(color, to);
-                BasePiece* raw = queen.get();
-                m_current->RegisterPiece(raw);
-                m_board.PlacePiece(std::move(queen), to);
+                m_promotionPending = true;
+                m_promotionPos = to;
+                m_promotionColor = piece->GetColor();
             }
+        }
+
+        return true;
+    }
+
+    void Game::HandlePromotion() {
+        if (!m_promotionPending) return;
+
+        std::cout << "Пешка достигла последней горизонтали. Превратить в (Q/R/B/N): ";
+        std::string answer;
+        std::getline(std::cin, answer);
+
+        PieceType type = PieceType::Queen;
+        if (!answer.empty()) {
+            char c = static_cast<char>(
+                std::toupper(static_cast<unsigned char>(answer[0])));
+            if (c == 'R') type = PieceType::Rook;
+            else if (c == 'B') type = PieceType::Bishop;
+            else if (c == 'N') type = PieceType::Knight;
+        }
+
+        BasePiece* pawn = m_board.GetPiece(m_promotionPos);
+        if (pawn) {
+            Player& owner = (m_promotionColor == PieceColor::White) ? m_white : m_black;
+            owner.UnregisterPiece(pawn);
+            m_board.RemovePiece(m_promotionPos);
+
+            auto newPiece = CreatePiece(type, m_promotionColor, m_promotionPos);
+            BasePiece* raw = newPiece.get();
+            owner.RegisterPiece(raw);
+            m_board.PlacePiece(std::move(newPiece), m_promotionPos);
+        }
+
+        m_promotionPending = false;
+    }
+
+    bool Game::TryCastle(Position from, Position to) {
+        BasePiece* king = m_board.GetPiece(from);
+        if (!king || king->GetType() != PieceType::King)
+            throw InvalidMoveException("рокировка возможна только королём");
+        if (king->GetColor() != m_current->GetColor())
+            throw InvalidMoveException("это не ваш король");
+        if (king->HasMoved())
+            throw InvalidMoveException("король уже двигался, рокировка невозможна");
+        if (to.row != from.row)
+            throw InvalidMoveException("рокировка выполняется по горизонтали");
+
+        int direction = (to.col > from.col) ? 1 : -1;
+        int rookCol = (direction > 0) ? from.col + 3 : from.col - 4;
+        Position rookPos{ from.row, rookCol };
+
+        BasePiece* rook = m_board.GetPiece(rookPos);
+        if (!rook || rook->GetType() != PieceType::Rook ||
+            rook->GetColor() != king->GetColor())
+            throw InvalidMoveException("нет подходящей ладьи для рокировки");
+        if (rook->HasMoved())
+            throw InvalidMoveException("ладья уже двигалась, рокировка невозможна");
+
+        for (int c = from.col + direction; c != rookCol; c += direction) {
+            Position p{ from.row, c };
+            if (!m_board.IsFreeForPiece(p))
+                throw InvalidMoveException("между королём и ладьёй есть фигуры");
+        }
+
+        Position kingTo = to;
+        Position rookTo{ from.row, to.col - direction };
+        if (!m_board.IsFreeForPiece(kingTo))
+            throw InvalidMoveException("клетка для короля при рокировке занята");
+        if (!m_board.IsFreeForPiece(rookTo))
+            throw InvalidMoveException("клетка для ладьи при рокировке занята");
+
+        PieceColor enemy = (king->GetColor() == PieceColor::White)
+            ? PieceColor::Black : PieceColor::White;
+        if (IsSquareAttacked(from, enemy))
+            throw InvalidMoveException("король под шахом, рокировка невозможна");
+        int midCol = from.col + direction;
+        if (IsSquareAttacked({ from.row, midCol }, enemy))
+            throw InvalidMoveException("король проходит через атакованную клетку");
+        if (IsSquareAttacked(to, enemy))
+            throw InvalidMoveException("король окажется на атакованной клетке");
+
+        auto movingKing = m_board.RemovePiece(from);
+        auto movingRook = m_board.RemovePiece(rookPos);
+        m_board.PlacePiece(std::move(movingKing), kingTo);
+        m_board.PlacePiece(std::move(movingRook), rookTo);
+
+        king = m_board.GetPiece(kingTo);
+        rook = m_board.GetPiece(rookTo);
+        if (king) king->SetHasMoved(true);
+        if (rook) rook->SetHasMoved(true);
+
+        if (Artifact* art = m_board.GetArtifact(kingTo)) {
+            auto a = m_board.RemoveArtifact(kingTo);
+            m_current->AddArtifact(std::move(a));
+        }
+        if (Artifact* art = m_board.GetArtifact(rookTo)) {
+            auto a = m_board.RemoveArtifact(rookTo);
+            m_current->AddArtifact(std::move(a));
         }
 
         return true;
@@ -442,12 +601,14 @@ namespace chess {
         std::ostringstream out;
         out << "Команды:\n"
             << "  e4 d5 (или e4-d5, move e4 d5) - ход фигурой (столбцы a..j, строки 1..8)\n"
+            << "  f1 h1 / f1 d1    - рокировка (король на 2 клетки по горизонтали)\n"
             << "  use idx e4      - Щит или Усиление на фигуру в e4\n"
             << "  use idx e4 d5   - Обмен или Телепорт (две клетки)\n"
             << "  use idx         - Источник\n"
             << "  status, board, help, quit\n"
             << "После хода фигурой, Телепорта или Обмена волшебники сдвигаются сами,\n"
             << "очередь переходит сопернику. Щит, Усиление и Источник очередь не завершают.\n"
+            << "При достижении пешкой последней горизонтали программа спросит, во что её превратить (Q/R/B/N).\n"
             << "Обозначения на доске:\n"
             << "  Белые: P N B R Q K; Чёрные: p n b r q k; W - волшебник\n"
             << "  Артефакты: S-Щит, E-Обмен, U-Усиление, O-Источник, T-Телепорт\n"
@@ -456,184 +617,226 @@ namespace chess {
     }
 
     void Game::Run() {
-        std::string lastMessage = "Шахматы с волшебниками. Введите help для справки.";
+        while (true) {
+            std::string lastMessage = "Шахматы с волшебниками. Введите help для справки.";
 
-        while (!m_gameOver) {
-            CheckVictory();
-            if (m_gameOver) break;
+            while (!m_gameOver) {
+                CheckVictory();
+                if (m_gameOver) break;
 
-            ClearScreen();
-            m_board.Print();
-            PrintStatus();
-            if (!lastMessage.empty()) {
-                std::cout << lastMessage << "\n";
-                lastMessage.clear();
-            }
+                ClearScreen();
+                m_board.Print();
+                PrintStatus();
+                if (!lastMessage.empty()) {
+                    std::cout << lastMessage << "\n";
+                    lastMessage.clear();
+                }
 
-            std::cout << "> ";
-            std::string line;
-            if (!std::getline(std::cin, line)) break;
-            if (line.empty()) continue;
+                std::cout << "> ";
+                std::string line;
+                if (!std::getline(std::cin, line)) return;
+                if (line.empty()) continue;
 
-            std::istringstream in(line);
-            std::string cmd;
-            in >> cmd;
+                std::istringstream in(line);
+                std::string cmd;
+                in >> cmd;
 
-            if (cmd == "quit") {
-                lastMessage = "Выход из игры.";
-                break;
-            }
+                if (cmd == "quit") {
+                    lastMessage = "Выход из игры.";
+                    break;
+                }
 
-            if (cmd == "help") {
-                lastMessage = HelpText();
-                continue;
-            }
-
-            if (cmd == "board") {
-                lastMessage = "Доска обновлена.";
-                continue;
-            }
-
-            if (cmd == "status") {
-                lastMessage = "Статус обновлён.";
-                continue;
-            }
-
-            if (cmd == "end") {
-                lastMessage = "Команда end не нужна: ход завершается сам после хода фигурой, Телепорта или Обмена.";
-                continue;
-            }
-
-            if (cmd == "move") {
-                std::string rest;
-                std::getline(in, rest);
-                Position from{}, to{};
-                if (!ParseTwoPositions(rest, from, to)) {
-                    lastMessage = "Формат: move e4 d5 или move e4-d5";
+                if (cmd == "help") {
+                    lastMessage = HelpText();
                     continue;
                 }
-                try {
-                    if (TryMove(from, to)) {
-                        ProcessWizardTurn();
-                        CheckKings();
-                        if (!m_gameOver) {
-                            NextTurn();
-                            lastMessage = "Сделано. Волшебники сходили. Очередь: " +
-                                ToString(m_current->GetColor());
+
+                if (cmd == "board") {
+                    lastMessage = "Доска обновлена.";
+                    continue;
+                }
+
+                if (cmd == "status") {
+                    lastMessage = "Статус обновлён.";
+                    continue;
+                }
+
+                if (cmd == "end") {
+                    lastMessage = "Команда end не нужна: ход завершается сам после хода фигурой, Телепорта или Обмена.";
+                    continue;
+                }
+
+                if (cmd == "move") {
+                    std::string rest;
+                    std::getline(in, rest);
+                    Position from{}, to{};
+                    if (!ParseTwoPositions(rest, from, to)) {
+                        lastMessage = "Формат: move e4 d5 или move e4-d5";
+                        continue;
+                    }
+                    try {
+                        if (TryMove(from, to)) {
+                            HandlePromotion();
+                            bool hadWizards = !m_wizards.empty();
+                            if (hadWizards) ProcessWizardTurn();
+                            CheckKings();
+                            if (!m_gameOver) {
+                                NextTurn();
+                                if (m_wizards.empty()) {
+                                    lastMessage = "Сделано. Волшебники побеждены! Очередь: " +
+                                        ToString(m_current->GetColor());
+                                }
+                                else {
+                                    lastMessage = "Сделано. Волшебники сходили. Очередь: " +
+                                        ToString(m_current->GetColor());
+                                }
+                            }
+                            else {
+                                lastMessage = "Сделано. Партия завершена.";
+                            }
+                        }
+                    }
+                    catch (const ChessException& e) {
+                        lastMessage = std::string("Ошибка: ") + e.what();
+                    }
+                    continue;
+                }
+
+                if (cmd == "use") {
+                    int idx;
+                    if (!(in >> idx)) {
+                        lastMessage = "Формат: use idx [a1] [b2]";
+                        continue;
+                    }
+                    Player& player = *m_current;
+                    if (idx < 0 || idx >= static_cast<int>(player.GetInventory().size())) {
+                        lastMessage = "Нет артефакта с таким индексом.";
+                        continue;
+                    }
+
+                    Artifact* art = player.GetInventory()[idx].get();
+                    std::vector<Position> targets;
+                    std::string token;
+
+                    if (art->GetType() == ArtifactType::Shield || art->GetType() == ArtifactType::Boost) {
+                        if (!(in >> token)) {
+                            lastMessage = "Нужна клетка фигуры: use idx e4";
+                            continue;
+                        }
+                        Position p{};
+                        if (!ParsePosition(token, p)) {
+                            lastMessage = "Неверная клетка. Пример: e4";
+                            continue;
+                        }
+                        targets.push_back(p);
+                    }
+                    else if (art->GetType() == ArtifactType::Exchange ||
+                        art->GetType() == ArtifactType::Teleport) {
+                        std::string t1, t2;
+                        if (!(in >> t1 >> t2)) {
+                            lastMessage = "Нужны две клетки: use idx e4 d5";
+                            continue;
+                        }
+                        Position p1{}, p2{};
+                        if (!ParsePosition(t1, p1) || !ParsePosition(t2, p2)) {
+                            lastMessage = "Неверные клетки. Пример: e4 d5";
+                            continue;
+                        }
+                        targets.push_back(p1);
+                        targets.push_back(p2);
+                    }
+
+                    ArtifactType type = art->GetType();
+                    bool ok = TryUseArtifact(idx, targets);
+                    if (ok) {
+                        bool endsTurn = (type == ArtifactType::Teleport || type == ArtifactType::Exchange);
+                        if (endsTurn) {
+                            HandlePromotion();
+                            bool hadWizards = !m_wizards.empty();
+                            if (hadWizards) ProcessWizardTurn();
+                            CheckKings();
+                            if (!m_gameOver) {
+                                NextTurn();
+                                if (m_wizards.empty()) {
+                                    lastMessage = "Сделано. Волшебники побеждены! Очередь: " +
+                                        ToString(m_current->GetColor());
+                                }
+                                else {
+                                    lastMessage = "Сделано. Волшебники сходили. Очередь: " +
+                                        ToString(m_current->GetColor());
+                                }
+                            }
+                            else {
+                                lastMessage = "Сделано. Партия завершена.";
+                            }
                         }
                         else {
-                            lastMessage = "Сделано. Партия завершена.";
-                        }
-                    }
-                }
-                catch (const ChessException& e) {
-                    lastMessage = std::string("Ошибка: ") + e.what();
-                }
-                continue;
-            }
-
-            if (cmd == "use") {
-                int idx;
-                if (!(in >> idx)) {
-                    lastMessage = "Формат: use idx [a1] [b2]";
-                    continue;
-                }
-                Player& player = *m_current;
-                if (idx < 0 || idx >= static_cast<int>(player.GetInventory().size())) {
-                    lastMessage = "Нет артефакта с таким индексом.";
-                    continue;
-                }
-
-                Artifact* art = player.GetInventory()[idx].get();
-                std::vector<Position> targets;
-                std::string token;
-
-                if (art->GetType() == ArtifactType::Shield || art->GetType() == ArtifactType::Boost) {
-                    if (!(in >> token)) {
-                        lastMessage = "Нужна клетка фигуры: use idx e4";
-                        continue;
-                    }
-                    Position p{};
-                    if (!ParsePosition(token, p)) {
-                        lastMessage = "Неверная клетка. Пример: e4";
-                        continue;
-                    }
-                    targets.push_back(p);
-                }
-                else if (art->GetType() == ArtifactType::Exchange ||
-                    art->GetType() == ArtifactType::Teleport) {
-                    std::string t1, t2;
-                    if (!(in >> t1 >> t2)) {
-                        lastMessage = "Нужны две клетки: use idx e4 d5";
-                        continue;
-                    }
-                    Position p1{}, p2{};
-                    if (!ParsePosition(t1, p1) || !ParsePosition(t2, p2)) {
-                        lastMessage = "Неверные клетки. Пример: e4 d5";
-                        continue;
-                    }
-                    targets.push_back(p1);
-                    targets.push_back(p2);
-                }
-
-                ArtifactType type = art->GetType();
-                bool ok = TryUseArtifact(idx, targets);
-                if (ok) {
-                    bool endsTurn = (type == ArtifactType::Teleport || type == ArtifactType::Exchange);
-                    if (endsTurn) {
-                        ProcessWizardTurn();
-                        CheckKings();
-                        if (!m_gameOver) {
-                            NextTurn();
-                            lastMessage = "Сделано. Волшебники сходили. Очередь: " +
-                                ToString(m_current->GetColor());
-                        }
-                        else {
-                            lastMessage = "Сделано. Партия завершена.";
+                            lastMessage = "Артефакт применён. Можно сделать ход.";
                         }
                     }
                     else {
-                        lastMessage = "Артефакт применён. Можно сделать ход.";
+                        lastMessage = "Не удалось применить артефакт.";
                     }
+                    continue;
                 }
-                else {
-                    lastMessage = "Не удалось применить артефакт.";
+
+                Position from{}, to{};
+                if (ParseTwoPositions(line, from, to)) {
+                    try {
+                        if (TryMove(from, to)) {
+                            HandlePromotion();
+                            bool hadWizards = !m_wizards.empty();
+                            if (hadWizards) ProcessWizardTurn();
+                            CheckKings();
+                            if (!m_gameOver) {
+                                NextTurn();
+                                if (m_wizards.empty()) {
+                                    lastMessage = "Сделано. Волшебники побеждены! Очередь: " +
+                                        ToString(m_current->GetColor());
+                                }
+                                else {
+                                    lastMessage = "Сделано. Волшебники сходили. Очередь: " +
+                                        ToString(m_current->GetColor());
+                                }
+                            }
+                            else {
+                                lastMessage = "Сделано. Партия завершена.";
+                            }
+                        }
+                    }
+                    catch (const ChessException& e) {
+                        lastMessage = std::string("Ошибка: ") + e.what();
+                    }
+                    continue;
                 }
-                continue;
+
+                lastMessage = "Неизвестная команда. Введите help.";
             }
 
-            Position from{}, to{};
-            if (ParseTwoPositions(line, from, to)) {
-                try {
-                    if (TryMove(from, to)) {
-                        ProcessWizardTurn();
-                        CheckKings();
-                        if (!m_gameOver) {
-                            NextTurn();
-                            lastMessage = "Сделано. Волшебники сходили. Очередь: " +
-                                ToString(m_current->GetColor());
-                        }
-                        else {
-                            lastMessage = "Сделано. Партия завершена.";
-                        }
-                    }
-                }
-                catch (const ChessException& e) {
-                    lastMessage = std::string("Ошибка: ") + e.what();
-                }
-                continue;
+            ClearScreen();
+            m_board.Print();
+
+            if (m_gameOver) {
+                std::cout << "\nПартия завершена. Победитель: " << m_winner << "\n";
+                std::cout << "Сыграть ещё раз? (y/n): ";
+                std::string answer;
+                if (!std::getline(std::cin, answer)) break;
+                if (!WantsReplay(answer)) break;
+
+                m_board = Board();
+                m_wizards.clear();
+                m_white = Player(PieceColor::White);
+                m_black = Player(PieceColor::Black);
+                m_current = &m_white;
+                m_gameOver = false;
+                m_winner.clear();
+                m_promotionPending = false;
+                Setup();
             }
-
-            lastMessage = "Неизвестная команда. Введите help.";
-        }
-
-        ClearScreen();
-        m_board.Print();
-        if (m_gameOver) {
-            std::cout << "\nПартия завершена. Победитель: " << m_winner << "\n";
-        }
-        else {
-            std::cout << "\nИгра остановлена пользователем.\n";
+            else {
+                std::cout << "\nИгра остановлена пользователем.\n";
+                break;
+            }
         }
     }
 

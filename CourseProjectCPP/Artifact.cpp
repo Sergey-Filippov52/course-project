@@ -56,7 +56,7 @@ namespace chess {
         return "Усиление (3 маны): фигура может взять волшебника";
     }
 
-    SourceArtifact::SourceArtifact() : Artifact(ArtifactType::Source, 0, "Источник") {}
+    SourceArtifact::SourceArtifact() : Artifact(ArtifactType::Source, 1, "Источник") {}
 
     bool SourceArtifact::Apply(Player& player, Board&, std::span<const Position>) {
         if (player.GetMana().Value() < 1) return false;

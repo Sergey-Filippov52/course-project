@@ -19,11 +19,17 @@ namespace chess {
         bool m_gameOver = false;
         std::string m_winner;
 
+        bool m_promotionPending = false;
+        Position m_promotionPos{};
+        PieceColor m_promotionColor = PieceColor::White;
+
         void SetupPieces();
         void SetupWizards();
         void DestroyPiece(Position p);
         void RemoveWizard(Wizard* w);
         void SpawnWizard(int row, int col, int dir);
+        int FindFreeColumn(int row, int preferredCol) const;
+        void SpawnWizardPair(int preferredCol);
         void MoveWizard(Wizard* w);
 
         bool IsSquareAttacked(Position pos, PieceColor byColor) const;
@@ -36,7 +42,9 @@ namespace chess {
         void NextTurn();
 
         bool TryMove(Position from, Position to);
+        bool TryCastle(Position from, Position to);
         bool TryUseArtifact(int index, std::span<const Position> targets);
+        void HandlePromotion();
 
     public:
         Game();

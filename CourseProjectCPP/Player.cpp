@@ -51,7 +51,9 @@ namespace chess {
         auto& artifact = m_inventory[index];
         if (m_mana.Value() < artifact->GetCost()) return false;
         if (!artifact->Apply(*this, board, targets)) return false;
-        if (artifact->GetCost() > 0) SpendMana(artifact->GetCost());
+        if (artifact->GetType() != ArtifactType::Source && artifact->GetCost() > 0) {
+            SpendMana(artifact->GetCost());
+        }
         m_inventory.erase(m_inventory.begin() + index);
         return true;
     }
