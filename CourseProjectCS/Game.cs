@@ -29,8 +29,6 @@ namespace Chess
         private Position _enPassantTarget;
         private Position _enPassantPawnPos;
 
-        private MoveRecord? _lastRecord;
-
         public Game()
         {
             _current = _white;
@@ -346,7 +344,6 @@ namespace Chess
 
         private bool TryMove(Position from, Position to)
         {
-            _lastRecord = null;
             BasePiece? piece = _board.GetPiece(from);
             if (piece == null) throw new InvalidMoveException("на исходной клетке нет фигуры");
             if (piece.Color != _current.Color)
@@ -383,8 +380,6 @@ namespace Chess
                     throw new InvalidMoveException("нельзя атаковать: ваш король под шахом");
                 target.SetShield(false);
                 _current.AddMana(new Mana(target.ManaCost));
-                _lastRecord = new MoveActionRecord(
-                    piece.Color, piece.TypeName, from, to, target.TypeName + " (щит)");
                 return true;
             }
 
@@ -402,10 +397,8 @@ namespace Chess
                 piece.SetBoostActive(false);
             }
 
-            string? capturedName = null;
             if (target != null)
             {
-                capturedName = target.TypeName;
                 int manaCost = target.ManaCost;
                 Opponent.UnregisterPiece(target);
                 _board.RemovePiece(to);
@@ -443,7 +436,6 @@ namespace Chess
                 }
             }
 
-            _lastRecord = new MoveActionRecord(piece.Color, piece.TypeName, from, to, capturedName);
             return true;
         }
 
@@ -475,7 +467,6 @@ namespace Chess
                     throw new InvalidMoveException("нельзя атаковать: ваш король под шахом");
                 captured.SetShield(false);
                 _current.AddMana(new Mana(captured.ManaCost));
-                _lastRecord = new EnPassantRecord(pawn.Color, from, to, capturedPawnPos);
                 return true;
             }
 
@@ -512,7 +503,6 @@ namespace Chess
                 if (artifact != null) _current.AddArtifact(artifact);
             }
 
-            _lastRecord = new EnPassantRecord(pawn?.Color ?? _current.Color, from, to, capturedPawnPos);
             return true;
         }
 
@@ -583,14 +573,11 @@ namespace Chess
                 if (a != null) _current.AddArtifact(a);
             }
 
-            bool kingSide = direction > 0;
-            _lastRecord = new CastleRecord(king?.Color ?? _current.Color, kingSide);
             return true;
         }
 
         private bool TryUseArtifact(int index, ReadOnlySpan<Position> targets)
         {
-            _lastRecord = null;
             Player player = _current;
             if (index < 0 || index >= player.Inventory.Count) return false;
 
@@ -629,29 +616,11 @@ namespace Chess
             {
                 if (art.Type == ArtifactType.Teleport || art.Type == ArtifactType.Exchange)
                     _enPassantAvailable = false;
-
-                string details;
-                if (targets.Length > 0)
-                {
-                    var sb = new StringBuilder();
-                    for (int i = 0; i < targets.Length; ++i)
-                    {
-                        if (i > 0) sb.Append(", ");
-                        sb.Append(targets[i].ToNotation());
-                    }
-                    details = sb.ToString();
-                }
-                else
-                {
-                    details = "без цели";
-                }
-
-                _lastRecord = new ArtifactRecord(player.Color, art.Name, details);
             }
             return ok;
         }
 
-        private void HandlePromotion(GameLogger logger)
+        private void HandlePromotion()
         {
             if (!_promotionPending) return;
 
@@ -683,21 +652,14 @@ namespace Chess
                 };
                 owner.RegisterPiece(newPiece);
                 _board.PlacePiece(newPiece, _promotionPos);
-                logger.Log(new PromotionRecord(_promotionColor, _promotionPos, type));
             }
 
             _promotionPending = false;
         }
 
-        private string CompleteTurn(GameLogger logger)
+        private string CompleteTurn()
         {
-            if (_lastRecord != null)
-            {
-                logger.Log(_lastRecord);
-                _lastRecord = null;
-            }
-
-            HandlePromotion(logger);
+            HandlePromotion();
 
             bool hadWizards = _wizards.Count > 0;
             if (hadWizards) ProcessWizardTurn();
@@ -777,23 +739,15 @@ namespace Chess
             sb.AppendLine("  use idx e4                  - применить Щит или Усиление на фигуру в e4");
             sb.AppendLine("  use idx e4 d5               - применить Обмен или Телепорт (две клетки)");
             sb.AppendLine("  use idx                     - применить Источник");
+            sb.AppendLine("  idx - номер артефакта в инвентаре игрока, начиная с 0.");
+            sb.AppendLine("  Список артефактов с номерами выводит команда status: строки [0], [1], ...");
             sb.AppendLine("  status                      - очередь, мана, инвентарь и эффекты на фигурах");
             sb.AppendLine("  board                       - перерисовать доску");
             sb.AppendLine("  help                        - эта справка");
             sb.AppendLine("  quit                        - выход из игры");
             sb.AppendLine();
-            sb.AppendLine("Что такое idx:");
-            sb.AppendLine("  idx - номер артефакта в инвентаре игрока, начиная с 0.");
-            sb.AppendLine("  Список артефактов с номерами выводит команда status: строки [0], [1], ...");
-            sb.AppendLine();
             sb.AppendLine("После хода фигурой, Телепорта или Обмена волшебники сдвигаются сами,");
             sb.AppendLine("очередь переходит сопернику. Щит, Усиление и Источник очередь не завершают.");
-            sb.AppendLine();
-            sb.AppendLine("Особые правила:");
-            sb.AppendLine("  Взятие на проходе: если пешка соперника пошла на 2 клетки,");
-            sb.AppendLine("  ваша пешка может взять её диагонально на пройденную клетку.");
-            sb.AppendLine("  Превращение пешки: на последней горизонтали программа спросит,");
-            sb.AppendLine("  во что превратить (Q/R/B/N).");
             sb.AppendLine();
             sb.AppendLine("Обозначения на доске:");
             sb.AppendLine("  Белые фигуры: P - пешка, N - конь, B - слон, R - ладья, Q - ферзь, K - король");
@@ -847,183 +801,175 @@ namespace Chess
         {
             while (true)
             {
-                using (var logger = new GameLogger())
+                string lastMessage = "Шахматы с волшебниками. Введите help для справки.";
+
+                while (!_gameOver)
                 {
-                    string lastMessage = "Шахматы с волшебниками. Введите help для справки.";
-
-                    while (!_gameOver)
-                    {
-                        CheckVictory();
-                        if (_gameOver) break;
-
-                        ClearScreen();
-                        _board.Print();
-                        PrintStatus();
-                        if (!string.IsNullOrEmpty(lastMessage))
-                        {
-                            Console.WriteLine(lastMessage);
-                            lastMessage = string.Empty;
-                        }
-
-                        Console.Write("> ");
-                        string? line = Console.ReadLine();
-                        if (line == null) return;
-                        if (line.Length == 0) continue;
-
-                        string trimmed = line.Trim();
-                        var parts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                        string cmd = parts[0];
-
-                        if (cmd == "quit")
-                        {
-                            lastMessage = "Выход из игры.";
-                            break;
-                        }
-                        if (cmd == "help")
-                        {
-                            lastMessage = HelpText();
-                            continue;
-                        }
-                        if (cmd == "board")
-                        {
-                            lastMessage = "Доска обновлена.";
-                            continue;
-                        }
-                        if (cmd == "status")
-                        {
-                            lastMessage = "Статус обновлён.";
-                            continue;
-                        }
-                        if (cmd == "end")
-                        {
-                            lastMessage = "Команда end не нужна: ход завершается сам после хода фигурой, Телепорта или Обмена.";
-                            continue;
-                        }
-
-                        if (cmd == "move")
-                        {
-                            string rest = trimmed.Length > 4 ? trimmed[4..].Trim() : string.Empty;
-                            if (!ParseTwoPositions(rest, out var from, out var to))
-                            {
-                                lastMessage = "Формат: move e4 d5 или move e4-d5";
-                                continue;
-                            }
-                            try
-                            {
-                                if (TryMove(from, to))
-                                    lastMessage = CompleteTurn(logger);
-                            }
-                            catch (ChessException ex)
-                            {
-                                lastMessage = "Ошибка: " + ex.Message;
-                            }
-                            continue;
-                        }
-
-                        if (cmd == "use")
-                        {
-                            if (parts.Length < 2 || !int.TryParse(parts[1], out int idx))
-                            {
-                                lastMessage = "Формат: use idx [a1] [b2]";
-                                continue;
-                            }
-                            Player player = _current;
-                            if (idx < 0 || idx >= player.Inventory.Count)
-                            {
-                                lastMessage = "Нет артефакта с таким индексом.";
-                                continue;
-                            }
-
-                            Artifact art = player.Inventory[idx];
-                            Position[] targets = new Position[2];
-                            int targetCount = 0;
-
-                            if (art.Type == ArtifactType.Shield || art.Type == ArtifactType.Boost)
-                            {
-                                if (parts.Length < 3 || !TryParsePosition(parts[2], out Position p))
-                                {
-                                    lastMessage = "Нужна клетка фигуры: use idx e4";
-                                    continue;
-                                }
-                                targets[0] = p;
-                                targetCount = 1;
-                            }
-                            else if (art.Type == ArtifactType.Exchange || art.Type == ArtifactType.Teleport)
-                            {
-                                if (parts.Length < 4 ||
-                                    !TryParsePosition(parts[2], out Position p1) ||
-                                    !TryParsePosition(parts[3], out Position p2))
-                                {
-                                    lastMessage = "Нужны две клетки: use idx e4 d5";
-                                    continue;
-                                }
-                                targets[0] = p1;
-                                targets[1] = p2;
-                                targetCount = 2;
-                            }
-
-                            try
-                            {
-                                bool ok = TryUseArtifact(idx, targets.AsSpan(0, targetCount));
-                                if (ok)
-                                {
-                                    bool endsTurn = art.Type == ArtifactType.Teleport ||
-                                                    art.Type == ArtifactType.Exchange;
-                                    if (endsTurn)
-                                    {
-                                        lastMessage = CompleteTurn(logger);
-                                    }
-                                    else
-                                    {
-                                        if (_lastRecord != null)
-                                        {
-                                            logger.Log(_lastRecord);
-                                            _lastRecord = null;
-                                        }
-                                        lastMessage = "Артефакт применён. Можно сделать ход.";
-                                    }
-                                }
-                                else
-                                {
-                                    lastMessage = "Не удалось применить артефакт.";
-                                }
-                            }
-                            catch (ChessException ex)
-                            {
-                                lastMessage = "Ошибка: " + ex.Message;
-                            }
-                            continue;
-                        }
-
-                        if (ParseTwoPositions(trimmed, out var directFrom, out var directTo))
-                        {
-                            try
-                            {
-                                if (TryMove(directFrom, directTo))
-                                    lastMessage = CompleteTurn(logger);
-                            }
-                            catch (ChessException ex)
-                            {
-                                lastMessage = "Ошибка: " + ex.Message;
-                            }
-                            continue;
-                        }
-
-                        lastMessage = "Неизвестная команда. Введите help.";
-                    }
+                    CheckVictory();
+                    if (_gameOver) break;
 
                     ClearScreen();
                     _board.Print();
+                    PrintStatus();
+                    if (!string.IsNullOrEmpty(lastMessage))
+                    {
+                        Console.WriteLine(lastMessage);
+                        lastMessage = string.Empty;
+                    }
 
-                    if (_gameOver)
+                    Console.Write("> ");
+                    string? line = Console.ReadLine();
+                    if (line == null) return;
+                    if (line.Length == 0) continue;
+
+                    string trimmed = line.Trim();
+                    var parts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    string cmd = parts[0];
+
+                    if (cmd == "quit")
                     {
-                        Console.WriteLine($"\nПартия завершена. Победитель: {_winner}");
+                        lastMessage = "Выход из игры.";
+                        break;
                     }
-                    else
+                    if (cmd == "help")
                     {
-                        Console.WriteLine("\nИгра остановлена пользователем.");
-                        return;
+                        lastMessage = HelpText();
+                        continue;
                     }
+                    if (cmd == "board")
+                    {
+                        lastMessage = "Доска обновлена.";
+                        continue;
+                    }
+                    if (cmd == "status")
+                    {
+                        lastMessage = "Статус обновлён.";
+                        continue;
+                    }
+                    if (cmd == "end")
+                    {
+                        lastMessage = "Команда end не нужна: ход завершается сам после хода фигурой, Телепорта или Обмена.";
+                        continue;
+                    }
+
+                    if (cmd == "move")
+                    {
+                        string rest = trimmed.Length > 4 ? trimmed[4..].Trim() : string.Empty;
+                        if (!ParseTwoPositions(rest, out var from, out var to))
+                        {
+                            lastMessage = "Формат: move e4 d5 или move e4-d5";
+                            continue;
+                        }
+                        try
+                        {
+                            if (TryMove(from, to))
+                                lastMessage = CompleteTurn();
+                        }
+                        catch (ChessException ex)
+                        {
+                            lastMessage = "Ошибка: " + ex.Message;
+                        }
+                        continue;
+                    }
+
+                    if (cmd == "use")
+                    {
+                        if (parts.Length < 2 || !int.TryParse(parts[1], out int idx))
+                        {
+                            lastMessage = "Формат: use idx [a1] [b2]";
+                            continue;
+                        }
+                        Player player = _current;
+                        if (idx < 0 || idx >= player.Inventory.Count)
+                        {
+                            lastMessage = "Нет артефакта с таким индексом.";
+                            continue;
+                        }
+
+                        Artifact art = player.Inventory[idx];
+                        Position[] targets = new Position[2];
+                        int targetCount = 0;
+
+                        if (art.Type == ArtifactType.Shield || art.Type == ArtifactType.Boost)
+                        {
+                            if (parts.Length < 3 || !TryParsePosition(parts[2], out Position p))
+                            {
+                                lastMessage = "Нужна клетка фигуры: use idx e4";
+                                continue;
+                            }
+                            targets[0] = p;
+                            targetCount = 1;
+                        }
+                        else if (art.Type == ArtifactType.Exchange || art.Type == ArtifactType.Teleport)
+                        {
+                            if (parts.Length < 4 ||
+                                !TryParsePosition(parts[2], out Position p1) ||
+                                !TryParsePosition(parts[3], out Position p2))
+                            {
+                                lastMessage = "Нужны две клетки: use idx e4 d5";
+                                continue;
+                            }
+                            targets[0] = p1;
+                            targets[1] = p2;
+                            targetCount = 2;
+                        }
+
+                        try
+                        {
+                            bool ok = TryUseArtifact(idx, targets.AsSpan(0, targetCount));
+                            if (ok)
+                            {
+                                bool endsTurn = art.Type == ArtifactType.Teleport ||
+                                                art.Type == ArtifactType.Exchange;
+                                if (endsTurn)
+                                {
+                                    lastMessage = CompleteTurn();
+                                }
+                                else
+                                {
+                                    lastMessage = "Артефакт применён. Можно сделать ход.";
+                                }
+                            }
+                            else
+                            {
+                                lastMessage = "Не удалось применить артефакт.";
+                            }
+                        }
+                        catch (ChessException ex)
+                        {
+                            lastMessage = "Ошибка: " + ex.Message;
+                        }
+                        continue;
+                    }
+
+                    if (ParseTwoPositions(trimmed, out var directFrom, out var directTo))
+                    {
+                        try
+                        {
+                            if (TryMove(directFrom, directTo))
+                                lastMessage = CompleteTurn();
+                        }
+                        catch (ChessException ex)
+                        {
+                            lastMessage = "Ошибка: " + ex.Message;
+                        }
+                        continue;
+                    }
+
+                    lastMessage = "Неизвестная команда. Введите help.";
+                }
+
+                ClearScreen();
+                _board.Print();
+
+                if (_gameOver)
+                {
+                    Console.WriteLine($"\nПартия завершена. Победитель: {_winner}");
+                }
+                else
+                {
+                    Console.WriteLine("\nИгра остановлена пользователем.");
+                    return;
                 }
 
                 Console.Write("Сыграть ещё раз? (y/n): ");
