@@ -1,24 +1,40 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Chess
 {
     public class Player
     {
-        private IArtifactBehavior _currentArtifact;
+        private Mana _mana;
+        private readonly List<Artifact> _inventory = new();
+        private readonly List<BasePiece> _pieces = new();
 
-        public Player(IArtifactBehavior artifact)
+        public PieceColor Color { get; }
+        public Mana Mana => _mana;
+        public IReadOnlyList<Artifact> Inventory => _inventory;
+        public IReadOnlyList<BasePiece> Pieces => _pieces;
+
+        // Демонстрация Span<T> из ЛР7: окно на внутренний список фигур без копирования
+        public ReadOnlySpan<BasePiece> PiecesSpan => CollectionsMarshal.AsSpan(_pieces);
+
+        public Player(PieceColor color)
         {
-            _currentArtifact = artifact;
+            Color = color;
+            _mana = new Mana(0);
         }
 
-        public void SetArtifact(IArtifactBehavior artifact)
+        public void AddMana(Mana amount) => _mana = _mana + amount;
+
+        public bool SpendMana(int amount)
         {
-            _currentArtifact = artifact;
+            if (amount < 0 || _mana.Amount < amount) return false;
+            _mana = new Mana(_mana.Amount - amount);
+            return true;
         }
 
-        public void UseArtifact()
-        {
-            Console.WriteLine($"Игрок использует артефакт: {_currentArtifact.Use()}");
-        }
-    }
-}
+        public void SetMana(Mana amount) => _mana = amount;
+
+        public void AddArtifact(Artifact artifact) => _inventory.Add
