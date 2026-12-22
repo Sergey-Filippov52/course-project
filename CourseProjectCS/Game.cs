@@ -41,7 +41,6 @@ namespace Chess
         public bool IsGameOver => _gameOver;
         public string Winner => _winner;
 
-        // Обобщённый метод с INumber<T> (ЛР6)
         public static double CalculatePercentage<T>(T part, T total) where T : INumber<T>
         {
             if (total == T.Zero) return 0;
@@ -335,7 +334,6 @@ namespace Chess
 
         private void ProcessWizardTurn()
         {
-            // Снимок списка: во время хода волшебников список может пополняться
             var current = _wizards.ToList();
             foreach (var w in current)
                 MoveWizard(w);
@@ -632,12 +630,23 @@ namespace Chess
                 if (art.Type == ArtifactType.Teleport || art.Type == ArtifactType.Exchange)
                     _enPassantAvailable = false;
 
-                _lastRecord = new ArtifactRecord(
-                    player.Color,
-                    art.Name,
-                    targets.Length > 0
-                        ? string.Join(", ", Enumerable.Range(0, targets.Length).Select(i => targets[i].ToNotation()))
-                        : "без цели");
+                string details;
+                if (targets.Length > 0)
+                {
+                    var sb = new StringBuilder();
+                    for (int i = 0; i < targets.Length; ++i)
+                    {
+                        if (i > 0) sb.Append(", ");
+                        sb.Append(targets[i].ToNotation());
+                    }
+                    details = sb.ToString();
+                }
+                else
+                {
+                    details = "без цели";
+                }
+
+                _lastRecord = new ArtifactRecord(player.Color, art.Name, details);
             }
             return ok;
         }
@@ -718,7 +727,7 @@ namespace Chess
                 }
 
                 var effects = p.Pieces
-                    .OrderBy(piece => piece) // IComparable<BasePiece>
+                    .OrderBy(piece => piece)
                     .Select(piece =>
                     {
                         string flags = "";
@@ -926,7 +935,7 @@ namespace Chess
                             }
 
                             Artifact art = player.Inventory[idx];
-                            Span<Position> targets = stackalloc Position[2];
+                            Position[] targets = new Position[2];
                             int targetCount = 0;
 
                             if (art.Type == ArtifactType.Shield || art.Type == ArtifactType.Boost)
@@ -955,7 +964,7 @@ namespace Chess
 
                             try
                             {
-                                bool ok = TryUseArtifact(idx, targets[..targetCount]);
+                                bool ok = TryUseArtifact(idx, targets.AsSpan(0, targetCount));
                                 if (ok)
                                 {
                                     bool endsTurn = art.Type == ArtifactType.Teleport ||
@@ -1015,7 +1024,7 @@ namespace Chess
                         Console.WriteLine("\nИгра остановлена пользователем.");
                         return;
                     }
-                } // Dispose логгера
+                }
 
                 Console.Write("Сыграть ещё раз? (y/n): ");
                 string? answer = Console.ReadLine();
