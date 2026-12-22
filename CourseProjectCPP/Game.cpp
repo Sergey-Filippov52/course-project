@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
@@ -365,6 +366,11 @@ namespace chess {
         if (piece->GetColor() != m_current->GetColor())
             throw InvalidMoveException("это не ваша фигура");
 
+        bool epAvailable = m_enPassantAvailable;
+        Position epTarget = m_enPassantTarget;
+        Position epPawnPos = m_enPassantPawnPos;
+        m_enPassantAvailable = false;
+
         if (piece->GetType() == PieceType::King && std::abs(to.col - from.col) == 2) {
             if (!m_board.InBounds(to))
                 throw InvalidMoveException("клетка за пределами доски");
@@ -375,11 +381,18 @@ namespace chess {
         if (target && target->GetType() == PieceType::King)
             throw InvalidMoveException("короля взять нельзя");
 
+        if (epAvailable && piece->GetType() == PieceType::Pawn &&
+            to == epTarget && target == nullptr) {
+            return TryEnPassant(from, to, epPawnPos);
+        }
+
         auto moves = piece->GetValidMoves(m_board);
         if (std::find(moves.begin(), moves.end(), to) == moves.end())
             throw InvalidMoveException("фигура не может так пойти: путь занят или ход не по правилам");
 
         if (target && target->HasShield()) {
+            if (IsKingInCheck(m_current->GetColor()))
+                throw InvalidMoveException("нельзя атаковать: ваш король под шахом");
             target->SetShield(false);
             m_current->AddMana(Mana(target->GetManaCost()));
             return true;
@@ -416,6 +429,13 @@ namespace chess {
             m_current->AddArtifact(std::move(artifact));
         }
 
+        if (piece->GetType() == PieceType::Pawn && std::abs(to.row - from.row) == 2) {
+            m_enPassantAvailable = true;
+            int dir = (piece->GetColor() == PieceColor::White) ? 1 : -1;
+            m_enPassantTarget = Position{ from.row + dir, from.col };
+            m_enPassantPawnPos = to;
+        }
+
         if (piece->GetType() == PieceType::Pawn) {
             int lastRow = (piece->GetColor() == PieceColor::White) ? 7 : 0;
             if (to.row == lastRow) {
@@ -423,6 +443,66 @@ namespace chess {
                 m_promotionPos = to;
                 m_promotionColor = piece->GetColor();
             }
+        }
+
+        return true;
+    }
+
+    bool Game::TryEnPassant(Position from, Position to, Position capturedPawnPos) {
+        BasePiece* pawn = m_board.GetPiece(from);
+        if (!pawn || pawn->GetType() != PieceType::Pawn) return false;
+        if (pawn->GetColor() != m_current->GetColor()) return false;
+
+        int dir = (pawn->GetColor() == PieceColor::White) ? 1 : -1;
+        if (to.row != from.row + dir || std::abs(to.col - from.col) != 1)
+            throw InvalidMoveException("взятие на проходе возможно только по диагонали на одну клетку");
+
+        if (capturedPawnPos != Position{ from.row, to.col })
+            throw InvalidMoveException("некорректное взятие на проходе");
+
+        BasePiece* captured = m_board.GetPiece(capturedPawnPos);
+        if (!captured || captured->GetType() != PieceType::Pawn)
+            throw InvalidMoveException("нет пешки для взятия на проходе");
+        if (captured->GetColor() == m_current->GetColor())
+            throw InvalidMoveException("нельзя взять свою пешку");
+
+        if (!m_board.IsFreeForPiece(to))
+            throw InvalidMoveException("клетка для взятия на проходе занята");
+
+        if (captured->HasShield()) {
+            if (IsKingInCheck(m_current->GetColor()))
+                throw InvalidMoveException("нельзя атаковать: ваш король под шахом");
+            captured->SetShield(false);
+            m_current->AddMana(Mana(captured->GetManaCost()));
+            return true;
+        }
+
+        auto moving = m_board.RemovePiece(from);
+        auto capturedPtr = m_board.RemovePiece(capturedPawnPos);
+        m_board.PlacePiece(std::move(moving), to);
+        bool inCheck = IsKingInCheck(m_current->GetColor());
+        auto back = m_board.RemovePiece(to);
+        m_board.PlacePiece(std::move(back), from);
+        if (capturedPtr) m_board.PlacePiece(std::move(capturedPtr), capturedPawnPos);
+        if (inCheck)
+            throw InvalidMoveException("после взятия на проходе ваш король окажется под шахом");
+
+        auto movingReal = m_board.RemovePiece(from);
+        auto capturedReal = m_board.RemovePiece(capturedPawnPos);
+        m_board.PlacePiece(std::move(movingReal), to);
+        pawn = m_board.GetPiece(to);
+        if (pawn) pawn->SetHasMoved(true);
+
+        if (capturedReal) {
+            int manaCost = capturedReal->GetManaCost();
+            Player& opp = Opponent();
+            opp.UnregisterPiece(capturedReal.get());
+            m_current->AddMana(Mana(manaCost));
+        }
+
+        if (Artifact* art = m_board.GetArtifact(to)) {
+            auto artifact = m_board.RemoveArtifact(to);
+            m_current->AddArtifact(std::move(artifact));
         }
 
         return true;
@@ -559,7 +639,11 @@ namespace chess {
             if (inCheck) return false;
         }
 
-        return player.UseArtifact(index, m_board, targets);
+        bool ok = player.UseArtifact(index, m_board, targets);
+        if (ok && (art->GetType() == ArtifactType::Teleport || art->GetType() == ArtifactType::Exchange)) {
+            m_enPassantAvailable = false;
+        }
+        return ok;
     }
 
     void Game::PrintStatus() const {
@@ -600,19 +684,29 @@ namespace chess {
     std::string Game::HelpText() const {
         std::ostringstream out;
         out << "Команды:\n"
-            << "  e4 d5 (или e4-d5, move e4 d5) - ход фигурой (столбцы a..j, строки 1..8)\n"
-            << "  f1 h1 / f1 d1    - рокировка (король на 2 клетки по горизонтали)\n"
-            << "  use idx e4      - Щит или Усиление на фигуру в e4\n"
-            << "  use idx e4 d5   - Обмен или Телепорт (две клетки)\n"
-            << "  use idx         - Источник\n"
-            << "  status, board, help, quit\n"
+            << "  e4 d5 / e4-d5 / move e4 d5  - ход фигурой: откуда и куда (столбцы a..j, строки 1..8)\n"
+            << "  f1 h1 / f1 d1               - рокировка: король на 2 клетки по горизонтали\n"
+            << "  use idx e4                  - применить Щит или Усиление на фигуру в e4\n"
+            << "  use idx e4 d5               - применить Обмен или Телепорт (две клетки)\n"
+            << "  use idx                     - применить Источник\n"
+            << "  idx - номер артефакта в инвентаре игрока, начиная с 0.\n"
+            << "  Список артефактов с номерами выводит команда status: строки [0], [1], ...\n"
+            << "  status                      - очередь, мана, инвентарь и эффекты на фигурах\n"
+            << "  board                       - перерисовать доску\n"
+            << "  help                        - эта справка\n"
+            << "  quit                        - выход из игры\n"
+            << "\n"
             << "После хода фигурой, Телепорта или Обмена волшебники сдвигаются сами,\n"
             << "очередь переходит сопернику. Щит, Усиление и Источник очередь не завершают.\n"
-            << "При достижении пешкой последней горизонтали программа спросит, во что её превратить (Q/R/B/N).\n"
+            << "\n"
             << "Обозначения на доске:\n"
-            << "  Белые: P N B R Q K; Чёрные: p n b r q k; W - волшебник\n"
-            << "  Артефакты: S-Щит, E-Обмен, U-Усиление, O-Источник, T-Телепорт\n"
-            << "Эффекты на фигурах (усиление, щит) показаны в статусе, а не на доске.\n";
+            << "  Белые фигуры: P - пешка, N - конь, B - слон, R - ладья, Q - ферзь, K - король\n"
+            << "  Чёрные фигуры: p - пешка, n - конь, b - слон, r - ладья, q - ферзь, k - король\n"
+            << "  W - волшебник\n"
+            << "  Артефакты: S - Щит, E - Обмен, U - Усиление, O - Источник, T - Телепорт\n"
+            << "  . - пустая клетка\n"
+            << "\n"
+            << "Эффекты на фигурах (щит, усиление) показаны в статусе.\n";
         return out.str();
     }
 
@@ -831,6 +925,7 @@ namespace chess {
                 m_gameOver = false;
                 m_winner.clear();
                 m_promotionPending = false;
+                m_enPassantAvailable = false;
                 Setup();
             }
             else {

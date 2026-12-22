@@ -23,6 +23,10 @@ namespace chess {
         Position m_promotionPos{};
         PieceColor m_promotionColor = PieceColor::White;
 
+        bool m_enPassantAvailable = false;
+        Position m_enPassantTarget{};
+        Position m_enPassantPawnPos{};
+
         void SetupPieces();
         void SetupWizards();
         void DestroyPiece(Position p);
@@ -43,6 +47,7 @@ namespace chess {
 
         bool TryMove(Position from, Position to);
         bool TryCastle(Position from, Position to);
+        bool TryEnPassant(Position from, Position to, Position capturedPawnPos);
         bool TryUseArtifact(int index, std::span<const Position> targets);
         void HandlePromotion();
 
