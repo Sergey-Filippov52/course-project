@@ -1,63 +1,65 @@
 #include "BasePiece.hpp"
+#include <utility>
 
 namespace chess {
 
-    BasePiece::BasePiece(std::string_view name, std::string_view color, int row, int col)
-        : m_id(++s_createdCount),
-        m_position(std::make_shared<Position>(Position{ row, col })),
-        m_name(name),
-        m_color(color)
-    {
-        std::cout << "[BasePiece] Constructed: " << m_name << "\n";
+    BasePiece::BasePiece(PieceColor color, PieceType type, Position pos, int manaCost)
+        : m_meta(std::make_shared<PieceMeta>()),
+        m_color(color),
+        m_type(type),
+        m_pos(pos),
+        m_manaCost(manaCost) {
+        m_meta->flavorText = "Фигура: " + ToString(type);
     }
 
-    BasePiece::BasePiece() : BasePiece("Empty", "None", 0, 0) {}
-
-    BasePiece::~BasePiece() { std::cout << "[BasePiece] Destroyed: " << m_name << "\n"; }
-
     BasePiece::BasePiece(const BasePiece& other)
-        : m_id(++s_createdCount), m_name(other.m_name), m_color(other.m_color), m_hasShield(other.m_hasShield)
-    {
-        m_position = std::make_shared<Position>(*other.m_position);
+        : m_meta(std::make_shared<PieceMeta>(*other.m_meta)),
+        m_color(other.m_color),
+        m_type(other.m_type),
+        m_pos(other.m_pos),
+        m_manaCost(other.m_manaCost),
+        m_hasShield(other.m_hasShield),
+        m_hasMoved(other.m_hasMoved) {
     }
 
     BasePiece::BasePiece(BasePiece&& other) noexcept
-        : m_id(++s_createdCount), m_position(std::move(other.m_position)),
-        m_name(std::move(other.m_name)), m_color(std::move(other.m_color)), m_hasShield(other.m_hasShield) {
+        : m_meta(std::move(other.m_meta)),
+        m_color(other.m_color),
+        m_type(other.m_type),
+        m_pos(other.m_pos),
+        m_manaCost(other.m_manaCost),
+        m_hasShield(other.m_hasShield),
+        m_hasMoved(other.m_hasMoved) {
     }
 
     BasePiece& BasePiece::operator=(const BasePiece& other) {
         if (this == &other) return *this;
-        m_name = other.m_name;
+        m_meta = std::make_shared<PieceMeta>(*other.m_meta);
         m_color = other.m_color;
+        m_type = other.m_type;
+        m_pos = other.m_pos;
+        m_manaCost = other.m_manaCost;
         m_hasShield = other.m_hasShield;
-        m_position = std::make_shared<Position>(*other.m_position);
+        m_hasMoved = other.m_hasMoved;
         return *this;
     }
 
     BasePiece& BasePiece::operator=(BasePiece&& other) noexcept {
         if (this == &other) return *this;
-        m_name = std::move(other.m_name);
-        m_color = std::move(other.m_color);
+        m_meta = std::move(other.m_meta);
+        m_color = other.m_color;
+        m_type = other.m_type;
+        m_pos = other.m_pos;
+        m_manaCost = other.m_manaCost;
         m_hasShield = other.m_hasShield;
-        m_position = std::move(other.m_position);
+        m_hasMoved = other.m_hasMoved;
         return *this;
     }
 
-    std::string BasePiece::Header() const {
-        return m_name + " (" + m_color + ") на [" + std::to_string(m_position->row) + ", " + std::to_string(m_position->col) + "]";
-    }
+    BasePiece::~BasePiece() = default;
 
     std::string BasePiece::Describe() const {
-        return Header() + " | Ходит: " + GetMovePattern();
+        return ToString(m_type) + " " + ToString(m_color) + " в " + ToString(m_pos);
     }
 
-    void BasePiece::MoveTo(int row, int col) {
-        if (row < 0 || row > 7 || col < 0 || col > 7) {
-            throw InvalidMoveException("Ошибка: Выход за пределы доски!");
-        }
-        m_position->row = row;
-        m_position->col = col;
-    }
-
-}
+} // namespace chess

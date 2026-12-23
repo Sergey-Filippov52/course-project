@@ -1,34 +1,31 @@
 #pragma once
-#include <iostream>
 #include <compare>
-#include <iomanip>
+#include <iostream>
 
 namespace chess {
 
     class Mana {
     private:
-        long long m_amount{ 0 };
+        long long m_units{ 0 };
 
     public:
         Mana() = default;
+        explicit Mana(long long units) : m_units(units) {}
 
-        // Конструктор с explicit, чтобы компилятор не превращал int в Mana неявно
-        explicit Mana(long long amount) : m_amount(amount) {}
+        long long Value() const { return m_units; }
 
-        // Составное присваивание (метод, меняет сам объект)
         Mana& operator+=(Mana other) {
-            m_amount += other.m_amount;
+            m_units += other.m_units;
             return *this;
         }
 
-        // Бинарные операторы (свободные функции-друзья)
         friend Mana operator+(Mana left, Mana right) {
             left += right;
             return left;
         }
 
         friend Mana operator*(Mana mana, int count) {
-            mana.m_amount *= count;
+            mana.m_units *= count;
             return mana;
         }
 
@@ -36,13 +33,11 @@ namespace chess {
             return mana * count;
         }
 
-        // Оператор сравнения "космический корабль" (C++20) создает ==, !=, <, >, <=, >=
         auto operator<=>(const Mana&) const = default;
 
-        // Дружественная функция вывода в поток
         friend std::ostream& operator<<(std::ostream& out, Mana mana) {
-            return out << mana.m_amount << " единиц маны";
+            return out << mana.m_units << " маны";
         }
     };
 
-}
+} // namespace chess
