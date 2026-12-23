@@ -8,27 +8,42 @@ namespace Chess
 
         public Mana(long amount) => Amount = amount;
 
-        // Перегрузка арифметических операторов
-        public static Mana operator +(Mana left, Mana right) => new(left.Amount + right.Amount);
-        public static Mana operator *(Mana mana, int count) => new(mana.Amount * count);
-        public static Mana operator *(int count, Mana mana) => new(mana.Amount * count);
+        public static Mana operator +(Mana left, Mana right) =>
+            new(left.Amount + right.Amount);
 
-        // Перегрузка операторов сравнения
-        public static bool operator <(Mana left, Mana right) => left.Amount < right.Amount;
-        public static bool operator >(Mana left, Mana right) => left.Amount > right.Amount;
+        public static Mana operator *(Mana mana, int count) =>
+            new(mana.Amount * count);
 
-        // == и != в C# перегружаются только парой
-        public static bool operator ==(Mana left, Mana right) => left.Amount == right.Amount;
-        public static bool operator !=(Mana left, Mana right) => !(left == right);
+        public static Mana operator *(int count, Mana mana) =>
+            new(mana.Amount * count);
 
-        // Обязательные методы при перегрузке ==
-        public override bool Equals(object? obj) => obj is Mana other && Equals(other);
-        public bool Equals(Mana other) => this == other;
+        public static bool operator <(Mana left, Mana right) =>
+            left.Amount < right.Amount;
+
+        public static bool operator >(Mana left, Mana right) =>
+            left.Amount > right.Amount;
+
+        public static bool operator <=(Mana left, Mana right) =>
+            left.Amount <= right.Amount;
+
+        public static bool operator >=(Mana left, Mana right) =>
+            left.Amount >= right.Amount;
+
+        public static bool operator ==(Mana left, Mana right) =>
+            left.Amount == right.Amount;
+
+        public static bool operator !=(Mana left, Mana right) =>
+            left.Amount != right.Amount;
+
+        public override bool Equals(object? obj) =>
+            obj is Mana other && Equals(other);
+
+        public bool Equals(Mana other) => Amount == other.Amount;
+
         public override int GetHashCode() => Amount.GetHashCode();
 
         public int CompareTo(Mana other) => Amount.CompareTo(other.Amount);
 
-        // Аналог перегрузки operator<< в C++
-        public override string ToString() => $"{Amount} единиц маны";
+        public override string ToString() => $"{Amount} маны";
     }
 }
